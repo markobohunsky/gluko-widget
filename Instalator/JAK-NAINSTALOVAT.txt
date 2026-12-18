@@ -1,0 +1,35 @@
+GLUKO WIDGET – instalace
+========================
+
+1. Spusťte GlukoWidget-Setup.exe.
+   Windows může zobrazit modré okno „Systém Windows ochránil váš počítač“ (program není
+   digitálně podepsaný). Klikněte na „Další informace“ → „Přesto spustit“.
+2. V okně instalace klikněte na „Nainstalovat“.
+   - Instaluje se jen pro aktuálního uživatele, práva správce nejsou potřeba.
+   - Vše potřebné včetně .NET 10 je součástí souboru, nic dalšího se nestahuje.
+3. Widget se spustí a otevře Nastavení: zadejte e-mail a heslo do aplikace LibreLinkUp
+   (ne do LibreView) a klikněte na „Ověřit přihlášení…“, potom „Uložit“.
+
+Více dětí najednou:
+  Pokud účet LibreLinkUp sleduje více osob, v Nastavení klikněte na „Ověřit přihlášení…“
+  a zaškrtněte, koho chcete vidět (lze zadat i vlastní jméno). Rychle se to dá přepnout také
+  přes pravé tlačítko → Sledované osoby. Widget pak ukáže řádek pro každé dítě, na hlavním
+  panelu budou hodnoty vedle sebe (A 7,3 →  T 11,2 ↗) a u hodin má každé dítě svou ikonu.
+
+Kde se glukóza zobrazuje (pravé tlačítko → Kde zobrazovat, nebo v Nastavení):
+  - plovoucí widget na ploše,
+  - hodnota přímo na hlavním panelu (tam, kde Windows ukazuje počasí; lze myší posunout),
+  - ikona s číslem u hodin. Pokud ji nevidíte, je skrytá pod šipkou ^. Přetáhněte ji na
+    hlavní panel, nebo ji zapněte v Nastavení Windows → Přizpůsobení → Hlavní panel →
+    Další ikony hlavního panelu.
+  Kliknutí na panel nebo ikonu skryje/zobrazí plovoucí widget.
+
+Požadavky: Windows 10 nebo 11 (64bit), účet LibreLinkUp, kterému je ve FreeStyle Libre
+aplikaci nasdílena glukóza.
+
+Odinstalace: Nastavení Windows → Aplikace → Nainstalované aplikace → Gluko Widget → Odinstalovat.
+
+Aktualizace: stačí spustit novější GlukoWidget-Setup.exe, nastavení zůstane zachované.
+
+Upozornění: Widget používá neoficiální rozhraní LibreLinkUp a slouží jen pro informaci.
+Není zdravotnickým prostředkem – léčebná rozhodnutí dělejte podle čtečky nebo aplikace Libre.

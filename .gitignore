@@ -1,0 +1,16 @@
+# Sestavení
+bin/
+obj/
+publish_tmp/
+*.user
+.vs/
+
+# Hotové programy se nahrávají do GitHub Releases, ne do repozitáře
+Instalator/*
+!Instalator/JAK-NAINSTALOVAT.txt
+GlukoWidget/Aplikace/
+*.exe
+*.zip
+
+# Nastavení Claude Code
+.claude/
