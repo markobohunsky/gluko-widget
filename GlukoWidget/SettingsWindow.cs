@@ -13,24 +13,19 @@ public class SettingsWindow : Window
     public AppSettings Result { get; }
     public string Password => _pwd.Password;
 
-    private readonly TextBox _email = new();
-    private readonly PasswordBox _pwd = new();
-    private readonly StackPanel _peoplePanel = new() { Margin = new Thickness(0, 4, 0, 0) };
+    private TextBox _email = null!;
+    private PasswordBox _pwd = null!;
+    private StackPanel _peoplePanel = null!;
     private readonly List<(PersonSetting P, CheckBox Show, TextBox Name)> _peopleRows = new();
-    private readonly TextBlock _testResult = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-    private readonly Button _testBtn = new() { Content = "Ověřit přihlášení a načíst sledované osoby", Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly ComboBox _unit = new();
-    private readonly ComboBox _interval = new();
-    private readonly ComboBox _graphHours = new();
-    private readonly Slider _opacity = new() { Minimum = 0.2, Maximum = 1, Width = 220, IsSnapToTickEnabled = true, TickFrequency = 0.05 };
-    private readonly TextBlock _opacityLabel = new() { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-    private readonly CheckBox _pulse = new() { Content = "Blikat při velmi nízké / velmi vysoké hodnotě" };
-    private readonly CheckBox _graph = new() { Content = "Zobrazit graf historie" };
-    private readonly CheckBox _topmost = new() { Content = "Vždy navrchu" };
-    private readonly CheckBox _startup = new() { Content = "Spouštět s Windows" };
-    private readonly CheckBox _showWidget = new() { Content = "Plovoucí widget na ploše" };
-    private readonly CheckBox _showPanel = new() { Content = "Hodnota na hlavním panelu (vlevo, v místě počasí)" };
-    private readonly CheckBox _showTray = new() { Content = "Ikony s číslem v oznamovací oblasti (u hodin)" };
+    private TextBlock _testResult = null!;
+    private Button _testBtn = null!;
+    private ComboBox _unit = null!, _interval = null!, _graphHours = null!;
+    private Slider _opacity = null!;
+    private TextBlock _opacityLabel = null!;
+    private CheckBox _pulse = null!, _graph = null!, _topmost = null!, _startup = null!;
+    private CheckBox _showWidget = null!, _showPanel = null!, _showTray = null!;
+    private string _password;
+    private readonly string _originalLanguage;
 
     private readonly Dictionary<string, TextBox> _thr = new();
     private readonly Dictionary<string, TextBox> _colors = new();
@@ -47,8 +42,9 @@ public class SettingsWindow : Window
     {
         Result = s;
         _mmol = s.UseMmol;
-        Title = "Gluko Widget – Nastavení";
-        Width = 520;
+        _password = password;
+        _originalLanguage = L.Current;
+        Width = 540;
         Height = 760;
         MinWidth = 440;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -57,53 +53,103 @@ public class SettingsWindow : Window
         ShowInTaskbar = true;
         Topmost = true;
         Icon = InstallWindow.AppIcon;
+        // zrušené nastavení vrátí původní jazyk
+        Closed += (_, _) => { if (DialogResult != true) L.Set(_originalLanguage); };
+        Build();
+    }
+
+    /// <summary>Sestaví obsah okna v aktuálním jazyce z hodnot v <see cref="Result"/>.</summary>
+    private void Build()
+    {
+        var s = Result;
+        _mmol = s.UseMmol;
+        _thr.Clear();
+        _colors.Clear();
+        _peopleRows.Clear();
+        Title = L.T("SetTitle");
+
+        _email = new TextBox();
+        _pwd = new PasswordBox();
+        _peoplePanel = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+        _testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        _testBtn = new Button { Content = L.T("SetVerify"), Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left };
+        _unit = new ComboBox();
+        _interval = new ComboBox();
+        _graphHours = new ComboBox();
+        _opacity = new Slider { Minimum = 0.2, Maximum = 1, Width = 220, IsSnapToTickEnabled = true, TickFrequency = 0.05 };
+        _opacityLabel = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        _pulse = new CheckBox { Content = L.T("SetPulse") };
+        _graph = new CheckBox { Content = L.T("SetGraph") };
+        _topmost = new CheckBox { Content = L.T("SetTopmost") };
+        _startup = new CheckBox { Content = L.T("MenuStartup") };
+        _showWidget = new CheckBox { Content = L.T("MenuWidget") };
+        _showPanel = new CheckBox { Content = L.T("SetShowPanel") };
+        _showTray = new CheckBox { Content = L.T("SetShowTray") };
 
         var root = new StackPanel { Margin = new Thickness(20, 10, 20, 10) };
 
+        // ---------- jazyk
+        var langRow = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var langLabel = new TextBlock { Text = L.LanguageLabel, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        var lang = new ComboBox { MinWidth = 180, HorizontalAlignment = HorizontalAlignment.Left };
+        foreach (var l in L.Languages) lang.Items.Add(new ComboBoxItem { Content = l.Native, Tag = l.Code });
+        lang.SelectedIndex = Array.FindIndex(L.Languages, l => l.Code == L.Current);
+        lang.SelectionChanged += (_, _) =>
+        {
+            if ((lang.SelectedItem as ComboBoxItem)?.Tag is not string code || code == L.Current) return;
+            Collect(validate: false); // rozepsané hodnoty zachovat
+            _password = _pwd.Password;
+            Result.Language = code;
+            L.Set(code);
+            Build();
+        };
+        DockPanel.SetDock(langLabel, Dock.Left);
+        langRow.Children.Add(langLabel);
+        langRow.Children.Add(lang);
+        root.Children.Add(langRow);
+
         // ---------- účet
-        root.Children.Add(Header("Účet LibreLinkUp"));
-        root.Children.Add(Hint("Použijte přihlášení do aplikace LibreLinkUp (sledovací aplikace), ne do LibreView/FreeStyle Libre. " +
-                               "Ve FreeStyle Libre aplikaci musí být sdílení s tímto účtem LibreLinkUp zapnuté."));
-        root.Children.Add(Label("E-mail"));
+        root.Children.Add(Header(L.T("SetAccount")));
+        root.Children.Add(Hint(L.T("SetAccountHint")));
+        root.Children.Add(Label(L.T("Email")));
         _email.Text = s.Email;
         root.Children.Add(_email);
-        root.Children.Add(Label("Heslo"));
-        _pwd.Password = password;
+        root.Children.Add(Label(L.T("Password")));
+        _pwd.Password = _password;
         root.Children.Add(_pwd);
-        root.Children.Add(Hint("Heslo se ukládá šifrovaně do Správce pověření Windows."));
+        root.Children.Add(Hint(L.T("SetPasswordHint")));
 
         _testBtn.Margin = new Thickness(0, 10, 0, 0);
         _testBtn.Click += async (_, _) => await TestLoginAsync();
         root.Children.Add(_testBtn);
         root.Children.Add(_testResult);
 
-        root.Children.Add(Label("Sledované osoby (děti)"));
-        root.Children.Add(Hint("Zaškrtněte, koho chcete vidět. Při více osobách má každá ve widgetu vlastní řádek, " +
-                               "na hlavním panelu se zobrazí vedle sebe a u hodin má každá svou ikonu."));
+        root.Children.Add(Label(L.T("SetPeople")));
+        root.Children.Add(Hint(L.T("SetPeopleHint")));
         root.Children.Add(_peoplePanel);
         BuildPeopleList();
 
         // ---------- zobrazení
-        root.Children.Add(Header("Zobrazení"));
-        root.Children.Add(Label("Jednotky"));
+        root.Children.Add(Header(L.T("SetDisplay")));
+        root.Children.Add(Label(L.T("MenuUnits")));
         _unit.Items.Add("mmol/L");
         _unit.Items.Add("mg/dL");
         _unit.SelectedIndex = s.UseMmol ? 0 : 1;
         _unit.SelectionChanged += (_, _) => SwitchUnits(_unit.SelectedIndex == 0);
         root.Children.Add(_unit);
 
-        root.Children.Add(Label("Interval obnovení"));
-        foreach (var m in new[] { 1, 2, 3, 5, 10, 15 }) _interval.Items.Add(new ComboBoxItem { Content = $"{m} min", Tag = m });
+        root.Children.Add(Label(L.T("SetInterval")));
+        foreach (var m in new[] { 1, 2, 3, 5, 10, 15 }) _interval.Items.Add(new ComboBoxItem { Content = L.F("ShortMin", m), Tag = m });
         SelectByTag(_interval, s.RefreshMinutes, 0);
         root.Children.Add(_interval);
-        root.Children.Add(Hint("Senzor Libre 2 Plus posílá přes telefon novou hodnotu zhruba každou minutu."));
+        root.Children.Add(Hint(L.T("SetIntervalHint")));
 
-        root.Children.Add(Label("Délka grafu"));
-        foreach (var hh in new[] { 3, 6, 12 }) _graphHours.Items.Add(new ComboBoxItem { Content = $"{hh} h", Tag = hh });
+        root.Children.Add(Label(L.T("SetGraphLength")));
+        foreach (var hh in new[] { 3, 6, 12 }) _graphHours.Items.Add(new ComboBoxItem { Content = L.F("ShortHours", hh), Tag = hh });
         SelectByTag(_graphHours, s.GraphHours, 1);
         root.Children.Add(_graphHours);
 
-        root.Children.Add(Label("Průhlednost pozadí"));
+        root.Children.Add(Label(L.T("SetOpacity")));
         var op = new StackPanel { Orientation = Orientation.Horizontal };
         _opacity.Value = s.BackgroundOpacity;
         _opacity.ValueChanged += (_, _) => _opacityLabel.Text = $"{_opacity.Value * 100:0} %";
@@ -112,13 +158,12 @@ public class SettingsWindow : Window
         op.Children.Add(_opacityLabel);
         root.Children.Add(op);
 
-        root.Children.Add(Label("Kde zobrazovat glukózu"));
+        root.Children.Add(Label(L.T("SetWhere")));
         _showWidget.IsChecked = s.ShowWidget;
         _showPanel.IsChecked = s.ShowTaskbarPanel;
         _showTray.IsChecked = s.ShowTrayIcon;
         foreach (var cb in new[] { _showWidget, _showPanel, _showTray }) { cb.Margin = new Thickness(0, 4, 0, 0); root.Children.Add(cb); }
-        root.Children.Add(Hint("Panel na hlavním panelu lze myší posunout doleva/doprava. Pokud překrývá počasí, vypněte ho " +
-                               "v Nastavení Windows → Přizpůsobení → Hlavní panel → Widgety. Kliknutí na panel nebo ikonu skryje/zobrazí plovoucí widget."));
+        root.Children.Add(Hint(L.T("SetWhereHint")));
 
         _graph.IsChecked = s.ShowGraph;
         _topmost.IsChecked = s.Topmost;
@@ -127,16 +172,16 @@ public class SettingsWindow : Window
         foreach (var cb in new[] { _graph, _topmost, _startup }) { cb.Margin = new Thickness(0, 8, 0, 0); root.Children.Add(cb); }
 
         // ---------- prahy a barvy
-        root.Children.Add(Header("Prahy glukózy a barvy textu"));
-        root.Children.Add(Hint("Barva hodnoty se mění podle toho, do kterého pásma aktuální glukóza spadá. Klikněte na barevný čtverec pro výběr barvy, nebo zadejte kód barvy (#RRGGBB)."));
+        root.Children.Add(Header(L.T("SetThresholds")));
+        root.Children.Add(Hint(L.T("SetThresholdsHint")));
         root.Children.Add(BuildThresholdTable(s));
         _pulse.Margin = new Thickness(0, 8, 0, 0);
         root.Children.Add(_pulse);
 
         // ---------- tlačítka
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 14) };
-        var cancel = new Button { Content = "Zrušit", Width = 100, Height = 30, IsCancel = true, Margin = new Thickness(0, 0, 10, 0) };
-        var save = new Button { Content = "Uložit", Width = 100, Height = 30, IsDefault = true };
+        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 100, Height = 30, Padding = new Thickness(8, 0, 8, 0), IsCancel = true, Margin = new Thickness(0, 0, 10, 0) };
+        var save = new Button { Content = L.T("Save"), MinWidth = 100, Height = 30, Padding = new Thickness(8, 0, 8, 0), IsDefault = true };
         save.Click += (_, _) => OnSave();
         buttons.Children.Add(cancel);
         buttons.Children.Add(save);
@@ -166,14 +211,14 @@ public class SettingsWindow : Window
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(84) });
         border.Child = g;
 
-        AddRow(g, "", "Hodnota", "", "Barva", header: true);
-        AddThresholdRow(g, "Velmi nízká (pod)", "UrgentLow", s.UrgentLow, "ColorUrgentLow", s.ColorUrgentLow);
-        AddThresholdRow(g, "Nízká (pod)", "Low", s.Low, "ColorLow", s.ColorLow);
-        AddThresholdRow(g, "V cílovém rozmezí", null, 0, "ColorInRange", s.ColorInRange);
-        AddThresholdRow(g, "Vysoká (nad)", "High", s.High, "ColorHigh", s.ColorHigh);
-        AddThresholdRow(g, "Velmi vysoká (nad)", "UrgentHigh", s.UrgentHigh, "ColorUrgentHigh", s.ColorUrgentHigh);
-        AddThresholdRow(g, "Stará data / bez spojení", null, 0, "ColorStale", s.ColorStale);
-        AddThresholdRow(g, "Pozadí widgetu", null, 0, "ColorBackground", s.ColorBackground);
+        AddRow(g, "", L.T("ColValue"), "", L.T("ColColor"), header: true);
+        AddThresholdRow(g, L.T("RowUrgentLow"), "UrgentLow", s.UrgentLow, "ColorUrgentLow", s.ColorUrgentLow);
+        AddThresholdRow(g, L.T("RowLow"), "Low", s.Low, "ColorLow", s.ColorLow);
+        AddThresholdRow(g, L.T("RowInRange"), null, 0, "ColorInRange", s.ColorInRange);
+        AddThresholdRow(g, L.T("RowHigh"), "High", s.High, "ColorHigh", s.ColorHigh);
+        AddThresholdRow(g, L.T("RowUrgentHigh"), "UrgentHigh", s.UrgentHigh, "ColorUrgentHigh", s.ColorUrgentHigh);
+        AddThresholdRow(g, L.T("RowStale"), null, 0, "ColorStale", s.ColorStale);
+        AddThresholdRow(g, L.T("RowBackground"), null, 0, "ColorBackground", s.ColorBackground);
         return border;
     }
 
@@ -203,7 +248,7 @@ public class SettingsWindow : Window
             Cursor = System.Windows.Input.Cursors.Hand,
             Background = new SolidColorBrush(AppSettings.ParseColor(hex, Colors.White)),
             HorizontalAlignment = HorizontalAlignment.Center,
-            ToolTip = "Vybrat barvu",
+            ToolTip = L.T("PickColor"),
         };
         var hexBox = new TextBox { Text = hex, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 3, 0, 3) };
         _colors[colorKey] = hexBox;
@@ -306,8 +351,7 @@ public class SettingsWindow : Window
         _peopleRows.Clear();
         if (Result.People.Count == 0)
         {
-            _peoplePanel.Children.Add(Hint("Seznam se načte po kliknutí na „Ověřit přihlášení a načíst sledované osoby“. " +
-                                           "Do té doby se zobrazují všechny sledované osoby."));
+            _peoplePanel.Children.Add(Hint(L.T("PeopleEmptyHint")));
             return;
         }
 
@@ -322,9 +366,9 @@ public class SettingsWindow : Window
             g.Children.Add(el);
         }
         g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Add(new TextBlock { Text = "Zobrazit", Foreground = Brushes.DimGray, FontSize = 12 }, 0, 0);
-        Add(new TextBlock { Text = "Jméno v LibreLinkUp", Foreground = Brushes.DimGray, FontSize = 12 }, 0, 1);
-        Add(new TextBlock { Text = "Vlastní jméno (nepovinné)", Foreground = Brushes.DimGray, FontSize = 12 }, 0, 2);
+        Add(new TextBlock { Text = L.T("ColShow"), Foreground = Brushes.DimGray, FontSize = 12 }, 0, 0);
+        Add(new TextBlock { Text = L.T("ColServerName"), Foreground = Brushes.DimGray, FontSize = 12 }, 0, 1);
+        Add(new TextBlock { Text = L.T("ColCustomName"), Foreground = Brushes.DimGray, FontSize = 12 }, 0, 2);
 
         int r = 1;
         foreach (var p in Result.People)
@@ -361,11 +405,11 @@ public class SettingsWindow : Window
     {
         if (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrEmpty(_pwd.Password))
         {
-            ShowTest("Vyplňte e-mail a heslo.", false);
+            ShowTest(L.T("TestFill"), false);
             return;
         }
         _testBtn.IsEnabled = false;
-        ShowTest("Přihlašuji…", null);
+        ShowTest(L.T("TestLogging"), null);
         try
         {
             var client = new LibreLinkClient(_email.Text, _pwd.Password, Result.ApiVersion);
@@ -378,19 +422,19 @@ public class SettingsWindow : Window
             BuildPeopleList();
 
             if (patients.Count == 0)
-                ShowTest("Přihlášení OK, ale účet zatím nikoho nesleduje. V aplikaci LibreLinkUp přijměte pozvánku ke sdílení.", false);
+                ShowTest(L.T("TestNoOne"), false);
             else
             {
-                string Val(GlucoseReading? c) => c == null ? "bez hodnoty"
+                string Val(GlucoseReading? c) => c == null ? L.T("NoValue")
                     : _mmol ? (c.MgDl / AppSettings.MgPerMmol).ToString("0.0") + " mmol/L" : Math.Round(c.MgDl) + " mg/dL";
                 string vals = string.Join(", ", patients.Select(p => $"{p.FirstName} {Val(p.Current)}"));
-                ShowTest($"Přihlášení OK. Nalezeno osob: {patients.Count} ({vals}).", true);
+                ShowTest(L.F("TestOk", patients.Count, vals), true);
             }
         }
         catch (LibreLinkException ex) { ShowTest(ex.Message, false); }
-        catch (HttpRequestException) { ShowTest("Nelze se připojit k serveru. Zkontrolujte internet.", false); }
-        catch (TaskCanceledException) { ShowTest("Server neodpověděl včas.", false); }
-        catch (Exception ex) { ShowTest("Chyba: " + ex.Message, false); }
+        catch (HttpRequestException) { ShowTest(L.T("TestNoServer"), false); }
+        catch (TaskCanceledException) { ShowTest(L.T("ErrTimeout"), false); }
+        catch (Exception ex) { ShowTest(L.F("ErrGeneric", ex.Message), false); }
         finally { _testBtn.IsEnabled = true; }
     }
 
@@ -404,10 +448,16 @@ public class SettingsWindow : Window
 
     private void OnSave()
     {
-        if (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrEmpty(_pwd.Password))
+        if (Collect(validate: true)) DialogResult = true;
+    }
+
+    /// <summary>Přenese hodnoty z formuláře do <see cref="Result"/>. Při validate=false neplatná pole jen přeskočí.</summary>
+    private bool Collect(bool validate)
+    {
+        if (validate && (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrEmpty(_pwd.Password)))
         {
-            MessageBox.Show(this, "Vyplňte e-mail a heslo k LibreLinkUp.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            MessageBox.Show(this, L.T("SaveFillAccount"), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
         }
 
         var mg = new Dictionary<string, double>();
@@ -415,32 +465,34 @@ public class SettingsWindow : Window
         {
             if (!TryMg(box.Text, out var v))
             {
-                MessageBox.Show(this, $"Neplatná hodnota prahu: „{box.Text}“.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (!validate) { mg[k] = (double)typeof(AppSettings).GetProperty(k)!.GetValue(Result)!; continue; }
+                MessageBox.Show(this, L.F("SaveBadThreshold", box.Text), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 box.Focus();
-                return;
+                return false;
             }
             mg[k] = v;
         }
-        if (!(mg["UrgentLow"] < mg["Low"] && mg["Low"] < mg["High"] && mg["High"] < mg["UrgentHigh"]))
+        if (validate && !(mg["UrgentLow"] < mg["Low"] && mg["Low"] < mg["High"] && mg["High"] < mg["UrgentHigh"]))
         {
-            MessageBox.Show(this, "Prahy musí jít vzestupně: velmi nízká < nízká < vysoká < velmi vysoká.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            MessageBox.Show(this, L.T("SaveThresholdOrder"), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
         }
         foreach (var (k, box) in _colors)
         {
             if (!TryColor(box.Text, out _))
             {
-                MessageBox.Show(this, $"Neplatná barva: „{box.Text}“. Použijte tvar #RRGGBB.", Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (!validate) { box.Text = (string)typeof(AppSettings).GetProperty(k)!.GetValue(Result)!; continue; }
+                MessageBox.Show(this, L.F("SaveBadColor", box.Text), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 box.Focus();
-                return;
+                return false;
             }
         }
 
         ReadPeopleBack();
-        if (Result.People.Count > 0 && !Result.People.Any(p => p.Show))
+        if (validate && Result.People.Count > 0 && !Result.People.Any(p => p.Show))
         {
-            MessageBox.Show(this, "Vyberte aspoň jednu sledovanou osobu.", Title, MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            MessageBox.Show(this, L.T("SaveSelectPerson"), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
         }
 
         var s = Result;
@@ -469,7 +521,8 @@ public class SettingsWindow : Window
         s.ColorStale = _colors["ColorStale"].Text.Trim();
         s.ColorBackground = _colors["ColorBackground"].Text.Trim();
 
-        DialogResult = true;
+        s.Language = L.Current;
+        return true;
     }
 
     // ------------------------------------------------------------------ pomocné

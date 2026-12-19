@@ -117,7 +117,7 @@ public partial class MainWindow : Window
         ApplyCompanions();
         if (string.IsNullOrWhiteSpace(S.Email) || CredentialStore.LoadPassword() == null)
         {
-            _error = "Nastavte účet LibreLinkUp";
+            _error = L.T("ErrSetAccount");
             UpdateView();
             OpenSettings();
             return;
@@ -137,7 +137,7 @@ public partial class MainWindow : Window
             string? pwd = CredentialStore.LoadPassword();
             if (string.IsNullOrWhiteSpace(S.Email) || string.IsNullOrEmpty(pwd))
             {
-                _error = "Nastavte účet LibreLinkUp";
+                _error = L.T("ErrSetAccount");
                 return;
             }
 
@@ -151,7 +151,7 @@ public partial class MainWindow : Window
             // jeden dotaz vrátí aktuální hodnoty všech sledovaných osob
             var patients = await _client.GetPatientsAsync();
             if (patients.Count == 0)
-                throw new LibreLinkException("Účet nikoho nesleduje – přijměte pozvánku ke sdílení v LibreLinkUp.");
+                throw new LibreLinkException(L.T("ErrNobodyFollowed"));
             if (S.MergePeople(patients)) S.Save();
 
             var list = new List<Person>();
@@ -185,8 +185,8 @@ public partial class MainWindow : Window
             }
 
             _error = list.Count == 0
-                ? "Žádná vybraná osoba – zvolte ji v menu „Sledované osoby“"
-                : list.All(p => p.Current == null) ? "Senzor zatím neposlal žádné měření" : null;
+                ? L.T("ErrNoneSelected")
+                : list.All(p => p.Current == null) ? L.T("ErrNoReadings") : null;
             _authFailed = false;
         }
         catch (LibreLinkException ex)
@@ -194,9 +194,9 @@ public partial class MainWindow : Window
             _error = ex.Message;
             if (ex.IsAuth) { _authFailed = true; _client = null; }
         }
-        catch (TaskCanceledException) { _error = "Server neodpověděl včas"; }
-        catch (HttpRequestException) { _error = "Nelze se připojit (internet?)"; }
-        catch (Exception ex) { _error = "Chyba: " + ex.Message; }
+        catch (TaskCanceledException) { _error = L.T("ErrTimeout"); }
+        catch (HttpRequestException) { _error = L.T("ErrNoConnection"); }
+        catch (Exception ex) { _error = L.F("ErrGeneric", ex.Message); }
         finally
         {
             _busy = false;
@@ -248,9 +248,10 @@ public partial class MainWindow : Window
         var color = isStale ? stale : AppSettings.ParseColor(S.ColorHexFor(range), Colors.White);
         bool urgent = S.PulseUrgent && !isStale && range is GlucoseRange.UrgentLow or GlucoseRange.UrgentHigh;
         int mins = (int)Math.Max(0, Math.Floor(age.TotalMinutes));
-        string ago = mins < 1 ? "právě teď" : mins < 120 ? $"před {mins} min" : $"před {mins / 60} h";
+        string ago = mins < 1 ? L.T("AgoNow") : mins < 120 ? L.F("AgoMin", mins) : L.F("AgoHours", mins / 60);
+        string agoShort = mins < 1 ? L.T("ShortNow") : mins < 120 ? L.F("ShortMin", mins) : L.F("ShortHours", mins / 60);
         return new DisplayState(true, S.Format(p.Current.MgDl), isStale ? "" : TrendArrow(p.Current.Trend), color,
-            isStale, urgent, ago, S.UnitLabel, name, _error, p.Current.TimeUtc.ToLocalTime().ToString("HH:mm"), p.Id, "");
+            isStale, urgent, ago, S.UnitLabel, name, _error, p.Current.TimeUtc.ToLocalTime().ToString("HH:mm"), p.Id, "", agoShort);
     }
 
     /// <summary>Krátké označení pro hlavní panel: první písmeno, při shodě více písmen.</summary>
@@ -296,7 +297,7 @@ public partial class MainWindow : Window
         ArrowText.Text = st.Arrow;
         SetBrush(st.Color, ValueText, ArrowText);
         StatusText.Text = st.Error != null ? "⚠ " + st.Error
-            : st.HasValue ? $"{st.Unit}  ·  {st.Ago}" : "Načítám…";
+            : st.HasValue ? $"{st.Unit}  ·  {st.Ago}" : L.T("Loading");
         SetPulse(st.Urgent, ValueText, ArrowText);
         DrawSingleGraph();
     }
@@ -312,12 +313,12 @@ public partial class MainWindow : Window
             row.Value.TextDecorations = st.HasValue && st.Stale ? TextDecorations.Strikethrough : null;
             row.Arrow.Text = st.Arrow;
             SetBrush(st.Color, row.Value, row.Arrow);
-            row.Age.Text = !st.HasValue ? "" : (st.Stale ? "⚠ " : "") + st.Ago.Replace("před ", "").Replace("právě teď", "teď");
+            row.Age.Text = !st.HasValue ? "" : (st.Stale ? "⚠ " : "") + st.AgoShort;
             SetPulse(st.Urgent, row.Value, row.Arrow);
         }
         var latest = _people.Where(p => p.Current != null).Select(p => p.Current!.TimeUtc).DefaultIfEmpty().Max();
         MultiStatus.Text = _error != null ? "⚠ " + _error
-            : latest == default ? "Načítám…" : $"{S.UnitLabel}  ·  aktualizováno {latest.ToLocalTime():HH:mm}";
+            : latest == default ? L.T("Loading") : $"{S.UnitLabel}  ·  {L.F("UpdatedAt", latest.ToLocalTime().ToString("HH:mm"))}";
         DrawRowGraphs();
     }
 
@@ -610,8 +611,8 @@ public partial class MainWindow : Window
 
         var items = new List<MenuSpec>
         {
-            new("Obnovit nyní", () => _ = RefreshAsync(manual: true)),
-            new(latest == default ? "Poslední měření: –" : $"Poslední měření: {latest.ToLocalTime():HH:mm}", Enabled: false),
+            new(L.T("MenuRefresh"), () => _ = RefreshAsync(manual: true)),
+            new(L.F("MenuLastReading", latest == default ? "–" : latest.ToLocalTime().ToString("HH:mm")), Enabled: false),
             MenuSpec.Separator,
         };
 
@@ -619,7 +620,7 @@ public partial class MainWindow : Window
         if (known.Count > 1)
         {
             int shown = known.Count(p => p.Show);
-            items.Add(new("Sledované osoby", Children: known.Select(p => new MenuSpec(
+            items.Add(new(L.T("MenuPeople"), Children: known.Select(p => new MenuSpec(
                 p.Label,
                 () => TogglePerson(p.Id),
                 p.Show,
@@ -628,31 +629,41 @@ public partial class MainWindow : Window
 
         items.AddRange(new List<MenuSpec>
         {
-            new("Kde zobrazovat", Children: new()
+            new(L.T("MenuWhere"), Children: new()
             {
-                new("Plovoucí widget na ploše", () => { S.ShowWidget = !S.ShowWidget; Persist(); },
+                new(L.T("MenuWidget"), () => { S.ShowWidget = !S.ShowWidget; Persist(); },
                     S.ShowWidget, Enabled: !onlyOne(S.ShowWidget)),
-                new("Na hlavním panelu (místo počasí)", () => { S.ShowTaskbarPanel = !S.ShowTaskbarPanel; Persist(); },
+                new(L.T("MenuTaskbar"), () => { S.ShowTaskbarPanel = !S.ShowTaskbarPanel; Persist(); },
                     S.ShowTaskbarPanel, Enabled: !onlyOne(S.ShowTaskbarPanel)),
-                new("Ikony s číslem u hodin", () => { S.ShowTrayIcon = !S.ShowTrayIcon; Persist(); },
+                new(L.T("MenuTray"), () => { S.ShowTrayIcon = !S.ShowTrayIcon; Persist(); },
                     S.ShowTrayIcon, Enabled: !onlyOne(S.ShowTrayIcon)),
             }),
-            new("Jednotky", Children: new()
+            new(L.T("MenuUnits"), Children: new()
             {
                 new("mmol/L", () => { S.UseMmol = true; Persist(); }, S.UseMmol),
                 new("mg/dL", () => { S.UseMmol = false; Persist(); }, !S.UseMmol),
             }),
-            new("Zobrazit graf", () => { S.ShowGraph = !S.ShowGraph; Persist(); if (S.ShowGraph) _ = RefreshAsync(manual: true); }, S.ShowGraph),
-            new("Widget vždy navrchu", () => { S.Topmost = !S.Topmost; Persist(); }, S.Topmost),
-            new("Zamknout velikost a pozici", () => { S.Locked = !S.Locked; Persist(); }, S.Locked),
-            new("Spouštět s Windows", () => { S.StartWithWindows = !S.StartWithWindows; Persist(); }, S.StartWithWindows),
-            new("Výchozí velikost a pozice", ResetPlacement),
+            new(L.T("MenuGraph"), () => { S.ShowGraph = !S.ShowGraph; Persist(); if (S.ShowGraph) _ = RefreshAsync(manual: true); }, S.ShowGraph),
+            new(L.T("MenuTopmost"), () => { S.Topmost = !S.Topmost; Persist(); }, S.Topmost),
+            new(L.T("MenuLock"), () => { S.Locked = !S.Locked; Persist(); }, S.Locked),
+            new(L.T("MenuStartup"), () => { S.StartWithWindows = !S.StartWithWindows; Persist(); }, S.StartWithWindows),
+            new("🌐 " + L.LanguageLabel, Children: L.Languages.Select(l => new MenuSpec(
+                l.Native, () => SetLanguage(l.Code), l.Code == L.Current)).ToList()),
+            new(L.T("MenuReset"), ResetPlacement),
             MenuSpec.Separator,
-            new("Nastavení…", OpenSettings),
+            new(L.T("MenuSettings"), OpenSettings),
             MenuSpec.Separator,
-            new("Ukončit", Close),
+            new(L.T("MenuExit"), Close),
         });
         return items;
+    }
+
+    private void SetLanguage(string code)
+    {
+        S.Language = code;
+        L.Set(code);
+        if (_error != null && !_demo) _ = RefreshAsync(manual: true); // chybová hláška v novém jazyce
+        Persist();
     }
 
     private void TogglePerson(string id)

@@ -4,7 +4,7 @@ GLUKO WIDGET – instalace
 1. Spusťte GlukoWidget-Setup.exe.
    Windows může zobrazit modré okno „Systém Windows ochránil váš počítač“ (program není
    digitálně podepsaný). Klikněte na „Další informace“ → „Přesto spustit“.
-2. V okně instalace klikněte na „Nainstalovat“.
+2. V okně instalace nahoře vyberte jazyk (Jazyk / Language) a klikněte na „Nainstalovat“.
    - Instaluje se jen pro aktuálního uživatele, práva správce nejsou potřeba.
    - Vše potřebné včetně .NET 10 je součástí souboru, nic dalšího se nestahuje.
 3. Widget se spustí a otevře Nastavení: zadejte e-mail a heslo do aplikace LibreLinkUp

@@ -64,4 +64,5 @@ public record DisplayState(
     string? Error,
     string LastTime,
     string Id = "",
-    string Short = "");
+    string Short = "",
+    string AgoShort = "");

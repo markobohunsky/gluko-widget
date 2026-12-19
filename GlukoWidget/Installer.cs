@@ -37,7 +37,7 @@ public static class Installer
 
     // ------------------------------------------------------------------ instalace
 
-    public static void Install(bool desktopShortcut, bool autostart)
+    public static void Install(bool desktopShortcut, bool autostart, string language)
     {
         string self = Environment.ProcessPath ?? throw new InvalidOperationException("Nelze zjistit cestu programu.");
         StopRunningInstances();
@@ -69,6 +69,7 @@ public static class Installer
 
         var s = AppSettings.Load();
         s.StartWithWindows = autostart;
+        s.Language = language;
         s.Save();
         using (var run = Registry.CurrentUser.OpenSubKey(RunKey, writable: true))
         {
@@ -84,11 +85,11 @@ public static class Installer
 
     public static void Uninstall()
     {
-        var answer = MessageBox.Show(
-            "Opravdu odinstalovat Gluko Widget?\n\nAno – odinstalovat a smazat i uložené nastavení a heslo\n" +
-            "Ne – odinstalovat, ale nastavení a heslo ponechat\nStorno – nic nedělat",
-            AppName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Cancel) return;
+        L.Set(AppSettings.Load().Language);
+        if (MessageBox.Show(L.T("UninstallAsk"), AppName, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        bool deleteData = MessageBox.Show(L.T("UninstallDeleteData"), AppName, MessageBoxButton.YesNo, MessageBoxImage.Question,
+            MessageBoxResult.No) == MessageBoxResult.Yes;
 
         StopRunningInstances();
         TryDelete(StartMenuLink);
@@ -101,13 +102,13 @@ public static class Installer
         catch { }
         try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
 
-        if (answer == MessageBoxResult.Yes)
+        if (deleteData)
         {
             try { CredentialStore.Delete(); } catch { }
             try { Directory.Delete(AppSettings.Dir, true); } catch { }
         }
 
-        MessageBox.Show("Gluko Widget byl odinstalován.", AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(L.T("Uninstalled"), AppName, MessageBoxButton.OK, MessageBoxImage.Information);
 
         // smazání vlastní složky až po ukončení tohoto procesu
         if (Directory.Exists(InstallDir))
@@ -153,7 +154,7 @@ public static class Installer
             link.TargetPath = target;
             link.WorkingDirectory = Path.GetDirectoryName(target);
             link.IconLocation = target + ",0";
-            link.Description = "Widget glukózy pro FreeStyle Libre (LibreLinkUp)";
+            link.Description = L.T("ShortcutDesc");
             link.Save();
         }
         catch { /* zástupce není kritický */ }
@@ -165,80 +166,103 @@ public static class Installer
     }
 }
 
-/// <summary>Okno instalátoru.</summary>
+/// <summary>Okno instalátoru (s výběrem jazyka nahoře).</summary>
 public class InstallWindow : Window
 {
-    private readonly CheckBox _desktop = new() { Content = "Vytvořit zástupce na ploše", IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly CheckBox _autostart = new() { Content = "Spouštět automaticky po startu Windows", IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly CheckBox _launch = new() { Content = "Po dokončení widget spustit", IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
+    private bool _desktop = true, _autostart = true, _launch = true;
 
     /// <summary>true = uživatel chce widget spustit jen přenosně (bez instalace).</summary>
     public bool RunPortable { get; private set; }
 
     public InstallWindow()
     {
-        Title = "Gluko Widget – instalace";
-        Width = 480;
+        Width = 500;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         FontFamily = new FontFamily("Segoe UI");
         FontSize = 13;
-
-        var root = new StackPanel { Margin = new Thickness(24, 20, 24, 18) };
-
         Icon = AppIcon;
+
+        // při instalaci je výchozí čeština, při aktualizaci jazyk z dosavadního nastavení
+        L.Set(Installer.IsInstalled ? AppSettings.Load().Language : L.Default);
+        BuildUi();
+    }
+
+    private void BuildUi()
+    {
+        Title = L.T("InstTitle");
+        var root = new StackPanel { Margin = new Thickness(24, 16, 24, 18) };
+
+        // ---------- jazyk
+        var langRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+        var langLabel = new TextBlock { Text = L.LanguageLabel, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        var lang = new ComboBox { MinWidth = 170, HorizontalAlignment = HorizontalAlignment.Right };
+        foreach (var l in L.Languages)
+            lang.Items.Add(new ComboBoxItem { Content = l.Native, Tag = l.Code });
+        lang.SelectedIndex = Array.FindIndex(L.Languages, l => l.Code == L.Current);
+        lang.SelectionChanged += (_, _) =>
+        {
+            if ((lang.SelectedItem as ComboBoxItem)?.Tag is string code && code != L.Current)
+            {
+                L.Set(code);
+                BuildUi();
+            }
+        };
+        DockPanel.SetDock(langLabel, Dock.Left);
+        langRow.Children.Add(langLabel);
+        langRow.Children.Add(lang);
+        root.Children.Add(langRow);
+
+        // ---------- hlavička
         var head = new StackPanel { Orientation = Orientation.Horizontal };
         if (AppIcon is { } ic)
             head.Children.Add(new Image { Source = ic, Width = 48, Height = 48, Margin = new Thickness(0, 0, 14, 0) });
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(new TextBlock { Text = "Gluko Widget", FontSize = 22, FontWeight = FontWeights.SemiBold });
-        titles.Children.Add(new TextBlock { Text = "verze " + Installer.Version, Foreground = Brushes.Gray });
+        titles.Children.Add(new TextBlock { Text = L.F("Version", Installer.Version), Foreground = Brushes.Gray });
         head.Children.Add(titles);
         root.Children.Add(head);
 
+        root.Children.Add(new TextBlock { Text = L.T("InstIntro"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 16, 0, 8) });
         root.Children.Add(new TextBlock
         {
-            Text = "Widget na plochu zobrazující aktuální glukózu ze senzoru FreeStyle Libre přes účet LibreLinkUp.\n\n" +
-                   "Program se nainstaluje jen pro aktuálního uživatele (nejsou potřeba práva správce). " +
-                   "Vše potřebné včetně .NET je součástí instalace.",
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 16, 0, 8),
-        });
-        root.Children.Add(new TextBlock
-        {
-            Text = "Složka: " + Installer.InstallDir,
+            Text = L.F("InstFolder", Installer.InstallDir),
             FontSize = 11.5, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
         });
         if (Installer.IsInstalled)
             root.Children.Add(new TextBlock
             {
-                Text = "Gluko Widget už je nainstalovaný – instalace ho aktualizuje. Nastavení zůstane zachované.",
-                Foreground = Brushes.DarkGoldenrod, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
+                Text = L.T("InstAlready"), Foreground = Brushes.DarkGoldenrod, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
             });
 
-        root.Children.Add(_desktop);
-        root.Children.Add(_autostart);
-        root.Children.Add(_launch);
+        CheckBox Option(string key, bool value, Action<bool> set)
+        {
+            var cb = new CheckBox { Content = L.T(key), IsChecked = value, Margin = new Thickness(0, 6, 0, 0) };
+            cb.Click += (_, _) => set(cb.IsChecked == true);
+            root.Children.Add(cb);
+            return cb;
+        }
+        Option("InstDesktop", _desktop, v => _desktop = v);
+        Option("InstAutostart", _autostart, v => _autostart = v);
+        Option("InstLaunch", _launch, v => _launch = v);
 
         root.Children.Add(new TextBlock
         {
-            Text = "Upozornění: Widget slouží jen pro informaci a není zdravotnickým prostředkem. " +
-                   "Léčebná rozhodnutí dělejte podle čtečky nebo aplikace Libre.",
-            FontSize = 11.5, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0),
+            Text = L.T("Disclaimer"), FontSize = 11.5, Foreground = Brushes.DimGray, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0),
         });
 
         var buttons = new DockPanel { Margin = new Thickness(0, 18, 0, 0), LastChildFill = false };
-        var portable = new Button { Content = "Spustit bez instalace", Padding = new Thickness(10, 4, 10, 4) };
-        portable.Click += (_, _) => { RunPortable = true; DialogResult = false; };
+        var portable = new Button { Content = L.T("RunPortable"), Padding = new Thickness(10, 4, 10, 4) };
+        portable.Click += (_, _) => { SaveLanguageOnly(); RunPortable = true; DialogResult = false; };
         DockPanel.SetDock(portable, Dock.Left);
         buttons.Children.Add(portable);
 
-        var cancel = new Button { Content = "Zrušit", Width = 90, Height = 30, IsCancel = true };
+        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 90, Height = 30, Padding = new Thickness(8, 0, 8, 0), IsCancel = true };
         var install = new Button
         {
-            Content = Installer.IsInstalled ? "Aktualizovat" : "Nainstalovat",
-            Width = 110, Height = 30, IsDefault = true, Margin = new Thickness(10, 0, 0, 0),
+            Content = L.T(Installer.IsInstalled ? "Update" : "Install"),
+            MinWidth = 110, Height = 30, Padding = new Thickness(8, 0, 8, 0), IsDefault = true, Margin = new Thickness(10, 0, 0, 0),
         };
         install.Click += (_, _) => DoInstall(install);
         DockPanel.SetDock(install, Dock.Right);
@@ -248,6 +272,13 @@ public class InstallWindow : Window
         root.Children.Add(buttons);
 
         Content = root;
+    }
+
+    private static void SaveLanguageOnly()
+    {
+        var s = AppSettings.Load();
+        s.Language = L.Current;
+        s.Save();
     }
 
     public static ImageSource? AppIcon
@@ -265,19 +296,18 @@ public class InstallWindow : Window
         Cursor = System.Windows.Input.Cursors.Wait;
         try
         {
-            Installer.Install(_desktop.IsChecked == true, _autostart.IsChecked == true);
-            if (_launch.IsChecked == true)
+            Installer.Install(_desktop, _autostart, L.Current);
+            if (_launch)
                 Process.Start(new ProcessStartInfo(Installer.InstalledExe) { UseShellExecute = true, WorkingDirectory = Installer.InstallDir });
             else
-                MessageBox.Show(this, "Instalace dokončena. Widget najdete v nabídce Start jako „Gluko Widget“.",
-                    Title, MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, L.T("InstDone"), Title, MessageBoxButton.OK, MessageBoxImage.Information);
             DialogResult = true;
         }
         catch (Exception ex)
         {
             Cursor = null;
             btn.IsEnabled = true;
-            MessageBox.Show(this, "Instalace se nezdařila:\n" + ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, L.F("InstFailed", ex.Message), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }

@@ -3,6 +3,17 @@
 Všechny podstatné změny v projektu Gluko Widget.
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), verze se číslují podle [Semantic Versioning](https://semver.org/lang/cs/).
 
+## [1.3.0] – 2026-12-19
+
+### Přidáno
+- **Jazykové mutace:** čeština, slovenština, angličtina, polština, němčina, maďarština, španělština, francouzština, italština a ukrajinština.
+- Výběr jazyka hned v instalátoru (výchozí čeština, popisek „Jazyk (Language)“). Okno instalátoru se přepne okamžitě.
+- Změna jazyka v Nastavení (okno se přepne hned a rozepsané hodnoty zůstanou) nebo rychle v menu 🌐.
+- Čísla se zobrazují podle zvyklostí jazyka (desetinná čárka nebo tečka).
+
+### Změněno
+- Odinstalace se ptá dvěma jednoduchými otázkami (odinstalovat? smazat i nastavení?), aby texty seděly k tlačítkům Windows v jakémkoli jazyce.
+
 ## [1.2.0] – 2026-12-19
 
 ### Přidáno
@@ -45,4 +56,5 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), ve
 ### Opraveno
 - Pád při otevření Nastavení při prvním spuštění (neuložená poloha okna).
 
+[1.3.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.0
 [1.2.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.2.0

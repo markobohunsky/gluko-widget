@@ -69,7 +69,7 @@ public class LibreLinkClient
         }
         catch
         {
-            throw new LibreLinkException($"Neočekávaná odpověď serveru ({(int)code}).");
+            throw new LibreLinkException(L.F("ErrUnexpectedResponse", (int)code));
         }
     }
 
@@ -97,7 +97,7 @@ public class LibreLinkClient
             using var resp = await Http.SendAsync(req, ct);
             string body = await resp.Content.ReadAsStringAsync(ct);
             if ((int)resp.StatusCode == 429)
-                throw new LibreLinkException("Příliš mnoho pokusů o přihlášení, zkuste to za chvíli.");
+                throw new LibreLinkException(L.T("ErrTooManyLogins"));
 
             var root = ParseBody(body, resp.StatusCode);
             int status = Status(root);
@@ -112,11 +112,11 @@ public class LibreLinkClient
             }
 
             if (status == 2)
-                throw new LibreLinkException("Nesprávný e-mail nebo heslo k LibreLinkUp.", isAuth: true);
+                throw new LibreLinkException(L.T("ErrBadCredentials"), isAuth: true);
             if (status == 4)
-                throw new LibreLinkException("Otevřete aplikaci LibreLinkUp v telefonu a potvrďte nové podmínky použití.", isAuth: true);
+                throw new LibreLinkException(L.T("ErrAcceptTerms"), isAuth: true);
             if (status != 0 || data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("authTicket", out var ticket))
-                throw new LibreLinkException("Přihlášení selhalo" + (ErrorText(root) is { } msg ? ": " + msg : $" (stav {status})."), isAuth: true);
+                throw new LibreLinkException(ErrorText(root) is { } msg ? L.F("ErrLoginFailedMsg", msg) : L.F("ErrLoginFailedStatus", status), isAuth: true);
 
             _token = ticket.GetProperty("token").GetString();
             long expires = ticket.TryGetProperty("expires", out var ex) && ex.ValueKind == JsonValueKind.Number ? ex.GetInt64() : 0;
@@ -126,7 +126,7 @@ public class LibreLinkClient
             _accountIdHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(userId))).ToLowerInvariant();
             return;
         }
-        throw new LibreLinkException("Server opakovaně přesměrovává přihlášení.");
+        throw new LibreLinkException(L.T("ErrRedirectLoop"));
     }
 
     private async Task<JsonElement> GetDataAsync(string path, CancellationToken ct)
@@ -146,14 +146,14 @@ public class LibreLinkClient
                 continue;
             }
             if ((int)resp.StatusCode == 429)
-                throw new LibreLinkException("Server omezil počet dotazů, zkuste delší interval obnovení.");
+                throw new LibreLinkException(L.T("ErrRateLimited"));
 
             var root = ParseBody(body, resp.StatusCode);
             if (Status(root) != 0 || !root.TryGetProperty("data", out var data))
-                throw new LibreLinkException("Chyba serveru" + (ErrorText(root) is { } m ? ": " + m : $" ({(int)resp.StatusCode})."));
+                throw new LibreLinkException(ErrorText(root) is { } m ? L.F("ErrServerMsg", m) : L.F("ErrServerCode", (int)resp.StatusCode));
             return data;
         }
-        throw new LibreLinkException("Přihlášení vypršelo a nepodařilo se obnovit.", isAuth: true);
+        throw new LibreLinkException(L.T("ErrSessionExpired"), isAuth: true);
     }
 
     public async Task<List<Patient>> GetPatientsAsync(CancellationToken ct = default)

@@ -31,6 +31,7 @@ public class AppSettings
     public string ApiVersion { get; set; } = "4.16.0";
 
     // Zobrazení
+    public string Language { get; set; } = L.Default;
     public bool UseMmol { get; set; } = true;
     public int RefreshMinutes { get; set; } = 1;
     public double BackgroundOpacity { get; set; } = 0.85;

@@ -56,7 +56,7 @@ public static class CredentialStore
                 Persist = CRED_PERSIST_LOCAL_MACHINE,
             };
             if (!CredWrite(ref c, 0))
-                throw new InvalidOperationException("Heslo se nepodařilo uložit (chyba " + Marshal.GetLastWin32Error() + ").");
+                throw new InvalidOperationException(L.F("ErrSavePassword", Marshal.GetLastWin32Error()));
         }
         finally
         {

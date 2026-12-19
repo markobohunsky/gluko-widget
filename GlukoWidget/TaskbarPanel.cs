@@ -135,7 +135,7 @@ public class TaskbarPanel : Window
             _arrow.Foreground = valueBrush;
             _line1.Text = st.Unit;
             _line1.Foreground = secondary;
-            _line2.Text = st.Error != null ? "⚠ chyba" : st.HasValue ? st.Ago : "načítám…";
+            _line2.Text = st.Error != null ? "⚠ " + L.T("PanelError") : st.HasValue ? st.Ago : L.T("Loading");
             _line2.Foreground = secondary;
             if (st.Urgent) Pulse(_value, _arrow);
         }
@@ -176,7 +176,7 @@ public class TaskbarPanel : Window
         foreach (var st in states)
             lines.Add(st.HasValue ? $"{st.Name}: {st.Value} {st.Unit} {st.Arrow}  ({st.LastTime}, {st.Ago})" : st.Name);
         if (states.FirstOrDefault(s => s.Error != null) is { } err) lines.Add("⚠ " + err.Error);
-        if (!Locked) lines.Add("Tažením myší lze panel posunout.");
+        if (!Locked) lines.Add(L.T("PanelDragHint"));
         ToolTip = string.Join("\n", lines);
     }
 

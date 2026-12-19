@@ -33,7 +33,7 @@
         <Canvas x:Name="GraphCanvas" Grid.Row="2" ClipToBounds="True" Margin="0,3,0,3"/>
 
         <Viewbox Grid.Row="3" HorizontalAlignment="Center">
-          <TextBlock x:Name="StatusText" Foreground="#8A8FA8" Text="Načítám…"/>
+          <TextBlock x:Name="StatusText" Foreground="#8A8FA8" Text="…"/>
         </Viewbox>
       </Grid>
 

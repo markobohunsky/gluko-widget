@@ -58,13 +58,13 @@
 - **Ochrana účtu:** po chybném hesle se widget nepokouší přihlašovat znovu dokola, aby LibreLinkUp účet nezablokoval.
 - **Spouštění s Windows** jedním zaškrtnutím.
 - **Instalátor** v jednom souboru s celým .NET 10. Nainstaluje se jen pro aktuálního uživatele bez práv správce a odinstaluje se běžně přes Nastavení Windows.
-- **České prostředí.**
+- **10 jazyků:** čeština, slovenština, angličtina, polština, němčina, maďarština, španělština, francouzština, italština a ukrajinština. Jazyk se vybírá už v instalátoru a změnit ho jde v Nastavení nebo v menu 🌐.
 
 ## Instalace
 
 1. Stáhněte `GlukoWidget-Setup.exe` z [posledního vydání](https://github.com/markobohunsky/gluko-widget/releases/latest).
 2. Spusťte ho. Windows může zobrazit „Systém Windows ochránil váš počítač“, protože program není digitálně podepsaný. Klikněte na **Další informace → Přesto spustit**.
-3. Klikněte na **Nainstalovat**.
+3. Nahoře vyberte jazyk (výchozí je čeština) a klikněte na **Nainstalovat**.
 4. V Nastavení zadejte **e-mail a heslo do aplikace LibreLinkUp** (sledovací aplikace, ne LibreView), klikněte na **Ověřit přihlášení a načíst sledované osoby** a potom na **Uložit**.
 
 **Požadavky:** Windows 10 nebo 11 (64bit) a účet LibreLinkUp, se kterým se v aplikaci FreeStyle Libre sdílí glukóza. Senzory, které se párují jen se čtečkou nebo s inzulinovou pumpou, do LibreLinkUp data neposílají.
@@ -106,6 +106,7 @@ dotnet run --project GlukoWidget -- --demo --demo-people 3
 | `--portable` | spustí widget bez nabídky instalace |
 | `--demo` | ukázková data, bez přihlášení |
 | `--demo-people N` | počet vymyšlených dětí v ukázkovém režimu |
+| `--lang kód` | jazyk ukázkového režimu (`cs`, `sk`, `en`, `pl`, `de`, `hu`, `es`, `fr`, `it`, `uk`) |
 | `--demo-mg N` | hodnota prvního dítěte v mg/dL (pro test barev) |
 | `--snapshot soubor.png` | v ukázkovém režimu uloží obrázek widgetu, panelu a ikon a skončí |
 | `--uninstall` | odinstalace (používá ji Windows) |
@@ -115,6 +116,7 @@ Struktura projektu:
 | Soubor | Obsah |
 |---|---|
 | `LibreLinkClient.cs` | komunikace s LibreLinkUp (přihlášení, regiony, osoby, historie) |
+| `Loc.cs` | jazykové mutace (všechny texty a překlady) |
 | `MainWindow.xaml(.cs)` | plovoucí widget, obnovování dat, menu |
 | `TaskbarPanel.cs` | hodnoty na hlavním panelu |
 | `TrayIcon.cs` | ikony s číslem u hodin |

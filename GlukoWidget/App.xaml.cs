@@ -11,6 +11,7 @@ public partial class App : Application
         base.OnStartup(e);
 
         bool demo = e.Args.Contains("--demo");
+        L.Set(demo && ArgValue(e.Args, "--lang") is { } demoLang ? demoLang : AppSettings.Load().Language);
         string? snapshot = ArgValue(e.Args, "--snapshot");
         double? demoMg = double.TryParse(ArgValue(e.Args, "--demo-mg"),
             System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
@@ -48,7 +49,7 @@ public partial class App : Application
 
         DispatcherUnhandledException += (_, ex) =>
         {
-            MessageBox.Show("Neočekávaná chyba:\n" + ex.Exception.Message, "Gluko Widget",
+            MessageBox.Show(L.T("UnexpectedError") + "\n" + ex.Exception.Message, "Gluko Widget",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             ex.Handled = true;
         };
