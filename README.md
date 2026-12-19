@@ -1,4 +1,8 @@
 <p align="center">
+  <b>Čeština</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <img src="docs/ikona.png" width="96" alt="Ikona Gluko Widget">
 </p>
 

@@ -1,5 +1,7 @@
 # Changelog
 
+**Čeština** · [English](CHANGELOG.en.md)
+
 Všechny podstatné změny v projektu Gluko Widget.
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), verze se číslují podle [Semantic Versioning](https://semver.org/lang/cs/).
 
