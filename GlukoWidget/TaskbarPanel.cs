@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Automation;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -13,6 +14,9 @@ namespace GlukoWidget;
 /// <summary>
 /// Malý panel s hodnotou glukózy položený přímo na hlavní panel Windows (výchozí pozice vlevo,
 /// kde Windows 11 ukazuje počasí). Lze ho myší posunout doleva/doprava.
+/// Aby ho nepřekrývala tlačítka otevřených programů: na klasické liště (Windows 10 apod.)
+/// si panel vyhradí místo zúžením oblasti tlačítek, na liště Windows 11 se při zaplnění
+/// schová (<see cref="Crowded"/>) a hodnota se ukáže jako ikona u hodin.
 /// </summary>
 public class TaskbarPanel : Window
 {
@@ -21,7 +25,7 @@ public class TaskbarPanel : Window
     private readonly TextBlock _line1 = new() { FontSize = 11.5 };
     private readonly TextBlock _line2 = new() { FontSize = 11.5 };
     private readonly Border _border;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(0.5) };
 
     private bool _dragging;
     private bool _moved;
@@ -30,6 +34,16 @@ public class TaskbarPanel : Window
     private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _texts = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) };
     private bool _wantVisible;
+
+    // místo na liště
+    private IntPtr _band;                 // MSTaskSwWClass – oblast tlačítek programů na klasické liště
+    private int _bandInsetL, _bandInsetR; // její přirozené odsazení od okrajů ReBaru (px)
+    private bool _uiaBusy;
+    private DateTime _uiaNext;
+
+    /// <summary>Lišta Windows 11 je tak plná, že by panel překryl tlačítka programů – panel je schovaný.</summary>
+    public bool Crowded { get; private set; }
+    public Action? CrowdedChanged { get; set; }
 
     public double Offset { get; set; }
     public bool Locked { get; set; }
@@ -89,6 +103,8 @@ public class TaskbarPanel : Window
             SetWindowLong(h, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
         };
         _timer.Tick += (_, _) => KeepOnTop();
+        Closed += (_, _) => RestoreBand();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => RestoreBand();
     }
 
     // ------------------------------------------------------------------ zobrazení
@@ -107,6 +123,7 @@ public class TaskbarPanel : Window
         _wantVisible = false;
         _timer.Stop();
         Hide();
+        RestoreBand();
     }
 
     public void Update(IReadOnlyList<DisplayState> states)
@@ -222,7 +239,127 @@ public class TaskbarPanel : Window
             Top = tb.Top;
             double off = Offset >= 0 ? Offset : AutoOffset(tb, w);
             Left = tb.Left + Math.Clamp(off, 0, Math.Max(0, tb.Width - w));
+            if (_wantVisible) MakeRoom(Left, w);
         }
+    }
+
+    // ------------------------------------------------------------------ místo mezi tlačítky programů
+
+    private static IntPtr TrayWnd() => FindWindow("Shell_TrayWnd", null);
+
+    /// <summary>Lišta Windows 11 (XAML) – její tlačítka nejdou posunout, jen zjistit jejich polohu.</summary>
+    private static bool IsXamlTaskbar(IntPtr tray)
+    {
+        var bridge = FindWindowEx(tray, IntPtr.Zero, "Windows.UI.Composition.DesktopWindowContentBridge", null);
+        return bridge != IntPtr.Zero && IsWindowVisible(bridge);
+    }
+
+    /// <summary>Oblast tlačítek programů na klasické liště (Windows 10, případně upravená lišta Windows 11).</summary>
+    private static bool FindBand(IntPtr tray, out IntPtr rebar, out IntPtr band)
+    {
+        band = IntPtr.Zero;
+        rebar = FindWindowEx(tray, IntPtr.Zero, "ReBarWindow32", null);
+        if (rebar != IntPtr.Zero) band = FindWindowEx(rebar, IntPtr.Zero, "MSTaskSwWClass", null);
+        return band != IntPtr.Zero && IsWindowVisible(band) && GetWindowRect(band, out var r) && r.right > r.left && r.bottom > r.top;
+    }
+
+    /// <summary>Zajistí, aby panel nepřekrýval tlačítka otevřených programů.</summary>
+    private void MakeRoom(double leftDip, double widthDip)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int pL = (int)Math.Round(leftDip * dpi.DpiScaleX), pR = (int)Math.Round((leftDip + widthDip) * dpi.DpiScaleX);
+        IntPtr tray = TrayWnd();
+        if (tray == IntPtr.Zero) return;
+
+        if (!IsXamlTaskbar(tray) && FindBand(tray, out var rebar, out var band))
+        {
+            SetCrowded(false);
+            GetWindowRect(rebar, out var rb);
+            GetWindowRect(band, out var bd);
+            if (band != _band)
+            {
+                // první setkání (nebo restart Průzkumníka): zapamatovat přirozené okraje
+                _band = band;
+                // větší odsazení = zúžení, které po sobě nechal předchozí (násilně ukončený) běh
+                _bandInsetL = bd.left - rb.left is var il && il >= 0 && il <= 8 ? il : 0;
+                _bandInsetR = rb.right - bd.right is var ir && ir >= 0 && ir <= 8 ? ir : 0;
+            }
+            int natL = rb.left + _bandInsetL, natR = rb.right - _bandInsetR;
+            int gap = (int)Math.Round(4 * dpi.DpiScaleX);
+            int newL = natL, newR = natR;
+            if (pR > natL && pL < natR)
+            {
+                if (pL + pR > natL + natR) newR = Math.Max(natL, pL - gap); // panel vpravo – zúžit zprava
+                else newL = Math.Min(natR, pR + gap);                      // panel vlevo – zúžit zleva
+            }
+            if (Math.Abs(bd.left - newL) > 1 || Math.Abs(bd.right - newR) > 1)
+                MoveWindow(band, newL - rb.left, bd.top - rb.top, newR - newL, bd.bottom - bd.top, true);
+            return;
+        }
+
+        // lišta Windows 11: zjistit polohu tlačítek (na pozadí, nejvýš jednou za 2 s)
+        if (_uiaBusy || DateTime.UtcNow < _uiaNext) return;
+        _uiaBusy = true;
+        _uiaNext = DateTime.UtcNow.AddSeconds(2);
+        int margin = (int)Math.Round(6 * dpi.DpiScaleX);
+        Task.Run(() =>
+        {
+            try
+            {
+                var root = AutomationElement.FromHandle(tray);
+                var cond = new PropertyCondition(AutomationElement.ClassNameProperty, "Taskbar.TaskListButtonAutomationPeer");
+                foreach (AutomationElement el in root.FindAll(TreeScope.Descendants, cond))
+                {
+                    var r = el.Current.BoundingRectangle;
+                    if (!r.IsEmpty && r.Width > 0 && r.Right > pL - margin && r.Left < pR + margin) return (bool?)true;
+                }
+                return false;
+            }
+            catch { return null; }
+        }).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        {
+            _uiaBusy = false;
+            if (t.Result is bool crowded) SetCrowded(crowded);
+        }));
+    }
+
+    private void SetCrowded(bool crowded)
+    {
+        if (Crowded == crowded) return;
+        Crowded = crowded;
+        CrowdedChanged?.Invoke();
+        KeepOnTop();
+    }
+
+    /// <summary>Po násilném ukončení widgetu (instalace, odinstalace) vrátí oblasti tlačítek celou šířku.</summary>
+    public static void ResetTaskbarBand()
+    {
+        try
+        {
+            IntPtr tray = TrayWnd();
+            if (tray == IntPtr.Zero || IsXamlTaskbar(tray) || !FindBand(tray, out var rebar, out var band)) return;
+            GetWindowRect(rebar, out var rb);
+            GetWindowRect(band, out var bd);
+            int l = bd.left - rb.left is var il && il >= 0 && il <= 8 ? il : 0;
+            if (rb.right - bd.right > 8 || bd.left - rb.left > 8)
+                MoveWindow(band, l, bd.top - rb.top, rb.right - rb.left - l, bd.bottom - bd.top, true);
+        }
+        catch { }
+    }
+
+    /// <summary>Vrátí oblasti tlačítek programů původní šířku.</summary>
+    private void RestoreBand()
+    {
+        if (_band == IntPtr.Zero) return;
+        IntPtr tray = TrayWnd();
+        if (tray != IntPtr.Zero && FindBand(tray, out var rebar, out var band) && band == _band)
+        {
+            GetWindowRect(rebar, out var rb);
+            GetWindowRect(band, out var bd);
+            int natL = rb.left + _bandInsetL, natR = rb.right - _bandInsetR;
+            MoveWindow(band, natL - rb.left, bd.top - rb.top, natR - natL, bd.bottom - bd.top, true);
+        }
+        _band = IntPtr.Zero;
     }
 
     /// <summary>
@@ -231,9 +368,11 @@ public class TaskbarPanel : Window
     /// </summary>
     private double AutoOffset(Rect tb, double w)
     {
-        if (!IsTaskbarLeftAligned()) return 6;
+        IntPtr tray = TrayWnd();
+        // klasická lišta má Start vlevo, takže panel patří k hodinám
+        bool classic = tray != IntPtr.Zero && !IsXamlTaskbar(tray) && FindBand(tray, out _, out _);
+        if (!classic && !IsTaskbarLeftAligned()) return 6;
         var dpi = VisualTreeHelper.GetDpi(this);
-        IntPtr tray = FindWindow("Shell_TrayWnd", null);
         IntPtr notify = tray != IntPtr.Zero ? FindWindowEx(tray, IntPtr.Zero, "TrayNotifyWnd", null) : IntPtr.Zero;
         if (notify != IntPtr.Zero && GetWindowRect(notify, out var r) && r.right > r.left)
             return r.left / dpi.DpiScaleX - tb.Left - w - 8;
@@ -257,9 +396,10 @@ public class TaskbarPanel : Window
         // v celoobrazovkové aplikaci / hře / prezentaci panel schovat
         bool fullscreen = SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;
         if (fullscreen) { if (IsVisible) Hide(); return; }
-        if (!IsVisible) Show();
 
         Reposition();
+        if (Crowded) { if (IsVisible) Hide(); return; }
+        if (!IsVisible) Show();
         var h = new WindowInteropHelper(this).Handle;
         if (h != IntPtr.Zero)
             SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -354,6 +494,12 @@ public class TaskbarPanel : Window
 
     [DllImport("shell32.dll")]
     private static extern int SHQueryUserNotificationState(out int state);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool MoveWindow(IntPtr hWnd, int x, int y, int w, int h, bool repaint);
 
     [DllImport("user32.dll")]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);

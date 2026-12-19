@@ -47,7 +47,7 @@
 
 ### Where you see glucose
 - **Floating desktop widget.** Move it with the mouse and resize it by dragging the corner; the text adapts. It can stay on top and be locked. Opacity and background colour are adjustable.
-- **Right on the Windows taskbar**, where Windows 11 shows the weather. The panel follows the taskbar alignment (centred: on the left; left-aligned: on the right next to the clock), can be dragged with the mouse and hides during full-screen games or videos.
+- **Right on the Windows taskbar**, where Windows 11 shows the weather. The panel follows the taskbar alignment (centred: on the left; left-aligned: on the right next to the clock), can be dragged with the mouse and hides during full-screen games or videos. Open program buttons never cover it: on the classic taskbar it reserves its own space, and on a full Windows 11 taskbar the value moves to the icon by the clock.
 - **Number icon next to the clock**, coloured by range. Hover over it to see the name, value, trend and time of the reading.
 - Clicking the panel or the icon hides or shows the floating widget, so you can keep glucose on the taskbar only.
 

@@ -5,6 +5,14 @@
 All notable changes to Gluko Widget.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] – 2026-12-19
+
+### Fixed
+- The taskbar panel no longer gets covered by open program buttons when the taskbar fills up.
+  - On the classic taskbar (Windows 10 and Windows 10-style taskbars), the panel reserves its own space and the program buttons make room for it. They get the full width back when the widget exits.
+  - On the Windows 11 taskbar, the panel hides when the taskbar is full and the value temporarily appears as an icon by the clock. The panel comes back once there is room.
+- On the classic taskbar, the panel's default position is always on the right next to the clock (previously it could end up over the Start button).
+
 ## [1.3.0] – 2026-12-19
 
 ### Added
@@ -58,5 +66,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Fixed
 - Crash when opening Settings on first start (window position not yet saved).
 
+[1.3.1]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.1
 [1.3.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.0
 [1.2.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.2.0

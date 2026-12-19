@@ -41,6 +41,7 @@ public static class Installer
     {
         string self = Environment.ProcessPath ?? throw new InvalidOperationException("Nelze zjistit cestu programu.");
         StopRunningInstances();
+        TaskbarPanel.ResetTaskbarBand();
         Directory.CreateDirectory(InstallDir);
 
         // kopírování (při aktualizaci může soubor chvíli držet ukončovaný proces)
@@ -92,6 +93,7 @@ public static class Installer
             MessageBoxResult.No) == MessageBoxResult.Yes;
 
         StopRunningInstances();
+        TaskbarPanel.ResetTaskbarBand();
         TryDelete(StartMenuLink);
         TryDelete(DesktopLink);
         try

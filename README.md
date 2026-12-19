@@ -47,7 +47,7 @@
 
 ### Kde všude glukózu vidíte
 - **Plovoucí widget na ploše.** Přesouvá se myší, velikost se mění tažením rohu a text se přizpůsobí. Může být vždy navrchu a dá se zamknout. Průhlednost i barvu pozadí si nastavíte.
-- **Přímo na hlavním panelu Windows**, tam, kde Windows 11 ukazuje počasí. Panel se sám přizpůsobí zarovnání lišty (na střed: vlevo, doleva: vpravo u hodin), dá se myší posunout a v celoobrazovkové hře nebo videu se schová.
+- **Přímo na hlavním panelu Windows**, tam, kde Windows 11 ukazuje počasí. Panel se sám přizpůsobí zarovnání lišty (na střed: vlevo, doleva: vpravo u hodin), dá se myší posunout a v celoobrazovkové hře nebo videu se schová. Tlačítka otevřených programů ho nepřekryjí: na klasické liště si vyhradí místo, na plné liště Windows 11 se hodnota přesune do ikony u hodin.
 - **Ikona s číslem u hodin**, v barvě podle pásma. Po najetí myší ukáže jméno, hodnotu, trend a čas měření.
 - Kliknutím na panel nebo ikonu skryjete nebo zobrazíte plovoucí widget. Mít glukózu jen na liště tedy jde.
 

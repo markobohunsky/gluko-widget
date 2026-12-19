@@ -546,6 +546,7 @@ public partial class MainWindow : Window
                 MenuFactory = CreateMenu,
                 Clicked = ToggleWidget,
                 OffsetChanged = off => { S.TaskbarOffset = off; if (!_demo) S.Save(); },
+                CrowdedChanged = SyncTrays,
             };
             _panel.Offset = S.TaskbarOffset;
             _panel.Locked = S.Locked;
@@ -570,7 +571,8 @@ public partial class MainWindow : Window
     /// <summary>Jedna ikona u hodin pro každou zobrazovanou osobu.</summary>
     private void SyncTrays()
     {
-        if (!S.ShowTrayIcon)
+        // když se panel na plné liště Windows 11 musí schovat, hodnota se ukáže u hodin
+        if (!S.ShowTrayIcon && _panel?.Crowded != true)
         {
             foreach (var t in _trays.Values) t.Dispose();
             _trays.Clear();

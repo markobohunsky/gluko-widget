@@ -5,6 +5,14 @@
 Všechny podstatné změny v projektu Gluko Widget.
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), verze se číslují podle [Semantic Versioning](https://semver.org/lang/cs/).
 
+## [1.3.1] – 2026-12-19
+
+### Opraveno
+- Panel na hlavním panelu už nepřekrývají tlačítka otevřených programů, když se lišta zaplní.
+  - Na klasické liště (Windows 10 a lišty ve stylu Windows 10) si panel vyhradí vlastní místo a tlačítka programů se mu vyhnou. Po ukončení widgetu dostanou celou šířku zpět.
+  - Na liště Windows 11 se panel při zaplnění schová a hodnota se dočasně ukáže jako ikona u hodin. Jakmile se místo uvolní, panel se vrátí.
+- Na klasické liště je výchozí poloha panelu vždy vpravo u hodin (dříve mohl skončit přes tlačítko Start).
+
 ## [1.3.0] – 2026-12-19
 
 ### Přidáno
@@ -58,5 +66,6 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), ve
 ### Opraveno
 - Pád při otevření Nastavení při prvním spuštění (neuložená poloha okna).
 
+[1.3.1]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.1
 [1.3.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.0
 [1.2.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.2.0
