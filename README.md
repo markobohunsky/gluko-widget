@@ -45,6 +45,11 @@
 - **Blikání** při velmi nízké nebo velmi vysoké hodnotě (dá se vypnout).
 - **Upozornění na stará data:** měření starší než 15 minut je šedé a přeškrtnuté, aby se nedalo splést s aktuálním.
 
+### Upozornění
+- **Velmi nízká hodnota** (ve výchozím stavu zapnuto): výrazné okno nahoře uprostřed obrazovky, oznámení Windows a zvuk. Okno se ukáže i přes video nebo hru v okně na celou obrazovku. Hru v exkluzivním režimu celé obrazovky nepřekryje, zvuk ale zazní.
+- Volitelně i **nízká** a **velmi vysoká** hodnota a **výpadek dat** ze senzoru (výchozí po 30 minutách).
+- Upozornění se opakuje, dokud stav trvá, a skončí až po návratu kousek za hranici. Vše se nastavuje v sekci **Upozornění** v Nastavení, kde je i tlačítko pro vyzkoušení.
+
 ### Kde všude glukózu vidíte
 - **Plovoucí widget na ploše.** Přesouvá se myší, velikost se mění tažením rohu a text se přizpůsobí. Může být vždy navrchu a dá se zamknout. Průhlednost i barvu pozadí si nastavíte.
 - **Přímo na hlavním panelu Windows**, tam, kde Windows 11 ukazuje počasí. Panel se sám přizpůsobí zarovnání lišty (na střed: vlevo, doleva: vpravo u hodin), dá se myší posunout a v celoobrazovkové hře nebo videu se schová. Tlačítka otevřených programů ho nepřekryjí: na klasické liště si vyhradí místo, na plné liště Windows 11 se hodnota přesune do ikony u hodin.
@@ -59,7 +64,8 @@
 
 ### Ostatní
 - **Heslo je uložené šifrovaně** ve Správci pověření Windows, nikdy ne v souboru.
-- **Ochrana účtu:** po chybném hesle se widget nepokouší přihlašovat znovu dokola, aby LibreLinkUp účet nezablokoval.
+- **Ochrana účtu:** po chybném hesle se widget nepokouší přihlašovat znovu dokola. Když LibreLinkUp účet dočasně zamkne, widget počká, než zámek vyprší. Při výpadku serveru to zkouší dál s rostoucím odstupem.
+- **Diagnostický log** v `%LOCALAPPDATA%\GlukoWidget\log.txt` pomůže najít příčinu problému. Neobsahuje e-mail, heslo ani hodnoty glukózy.
 - **Spouštění s Windows** jedním zaškrtnutím.
 - **Instalátor** v jednom souboru s celým .NET 10. Nainstaluje se jen pro aktuálního uživatele bez práv správce a odinstaluje se běžně přes Nastavení Windows.
 - **10 jazyků:** čeština, slovenština, angličtina, polština, němčina, maďarština, španělština, francouzština, italština a ukrajinština. Jazyk se vybírá už v instalátoru a změnit ho jde v Nastavení nebo v menu 🌐.
@@ -112,6 +118,7 @@ dotnet run --project GlukoWidget -- --demo --demo-people 3
 | `--demo-people N` | počet vymyšlených dětí v ukázkovém režimu |
 | `--lang kód` | jazyk ukázkového režimu (`cs`, `sk`, `en`, `pl`, `de`, `hu`, `es`, `fr`, `it`, `uk`) |
 | `--demo-mg N` | hodnota prvního dítěte v mg/dL (pro test barev) |
+| `--demo-alerts` | v ukázkovém režimu zapne upozornění a vytvoří mezeru v grafu |
 | `--snapshot soubor.png` | v ukázkovém režimu uloží obrázek widgetu, panelu a ikon a skončí |
 | `--uninstall` | odinstalace (používá ji Windows) |
 
@@ -124,6 +131,8 @@ Struktura projektu:
 | `MainWindow.xaml(.cs)` | plovoucí widget, obnovování dat, menu |
 | `TaskbarPanel.cs` | hodnoty na hlavním panelu |
 | `TrayIcon.cs` | ikony s číslem u hodin |
+| `Alerts.cs` | upozornění na nízkou/vysokou hodnotu a výpadek dat |
+| `Log.cs` | diagnostický log |
 | `SettingsWindow.cs` | okno nastavení |
 | `AppSettings.cs` | nastavení (`%APPDATA%\GlukoWidget\settings.json`) |
 | `CredentialStore.cs` | uložení hesla do Správce pověření Windows |
@@ -131,7 +140,7 @@ Struktura projektu:
 
 ## Jak to funguje
 
-Widget se přihlašuje stejným způsobem jako mobilní aplikace LibreLinkUp, tedy přes její **neoficiální** rozhraní (`api.libreview.io`). Účet se automaticky přesměruje na správný region. Aktuální hodnoty všech sledovaných osob přijdou jedním dotazem v nastaveném intervalu (výchozí 1 minuta). Historie pro graf se načítá jednou za 5 minut.
+Widget se přihlašuje stejným způsobem jako mobilní aplikace LibreLinkUp, tedy přes její **neoficiální** rozhraní (`api.libreview.io`). Účet se automaticky přesměruje na správný region (jen na servery ze seznamu povolených). Aktuální hodnoty všech sledovaných osob přijdou jedním dotazem v nastaveném intervalu (výchozí 1 minuta). Historie pro graf se načítá jednou za 5 minut.
 
 ## Upozornění
 

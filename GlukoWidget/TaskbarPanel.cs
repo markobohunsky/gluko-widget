@@ -25,7 +25,12 @@ public class TaskbarPanel : Window
     private readonly TextBlock _line1 = new() { FontSize = 11.5 };
     private readonly TextBlock _line2 = new() { FontSize = 11.5 };
     private readonly Border _border;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(0.5) };
+    // záložní kontrola; na přepnutí okna (kliknutí na lištu apod.) panel reaguje hned přes WinEvent
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    private IntPtr _winEventHook;
+    private WinEventDelegate? _winEventProc;   // držet odkaz, jinak ho GC uklidí
+    private bool? _leftAlignedCache;
+    private DateTime _leftAlignedAt;
 
     private bool _dragging;
     private bool _moved;
@@ -103,7 +108,7 @@ public class TaskbarPanel : Window
             SetWindowLong(h, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
         };
         _timer.Tick += (_, _) => KeepOnTop();
-        Closed += (_, _) => RestoreBand();
+        Closed += (_, _) => { UnhookForeground(); RestoreBand(); };
         AppDomain.CurrentDomain.ProcessExit += (_, _) => RestoreBand();
     }
 
@@ -115,13 +120,29 @@ public class TaskbarPanel : Window
         Reposition();
         if (!IsVisible) Show();
         _timer.Start();
+        HookForeground();
         KeepOnTop();
+    }
+
+    /// <summary>Při změně okna v popředí (třeba kliknutí na lištu, která pak panel překryje) hned vrátit panel nahoru.</summary>
+    private void HookForeground()
+    {
+        if (_winEventHook != IntPtr.Zero) return;
+        _winEventProc = (_, _, _, _, _, _, _) => Dispatcher.BeginInvoke(KeepOnTop, DispatcherPriority.Background);
+        _winEventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+    }
+
+    private void UnhookForeground()
+    {
+        if (_winEventHook != IntPtr.Zero) UnhookWinEvent(_winEventHook);
+        _winEventHook = IntPtr.Zero;
     }
 
     public void HidePanel()
     {
         _wantVisible = false;
         _timer.Stop();
+        UnhookForeground();
         Hide();
         RestoreBand();
     }
@@ -297,10 +318,10 @@ public class TaskbarPanel : Window
             return;
         }
 
-        // lišta Windows 11: zjistit polohu tlačítek (na pozadí, nejvýš jednou za 2 s)
+        // lišta Windows 11: zjistit polohu tlačítek (na pozadí, nejvýš jednou za 4 s)
         if (_uiaBusy || DateTime.UtcNow < _uiaNext) return;
         _uiaBusy = true;
-        _uiaNext = DateTime.UtcNow.AddSeconds(2);
+        _uiaNext = DateTime.UtcNow.AddSeconds(4);
         int margin = (int)Math.Round(6 * dpi.DpiScaleX);
         Task.Run(() =>
         {
@@ -379,14 +400,20 @@ public class TaskbarPanel : Window
         return tb.Width - w - 330;
     }
 
-    private static bool IsTaskbarLeftAligned()
+    /// <summary>Zarovnání ikon lišty (registr se čte nejvýš jednou za 10 s).</summary>
+    private bool IsTaskbarLeftAligned()
     {
+        if (_leftAlignedCache is bool cached && DateTime.UtcNow - _leftAlignedAt < TimeSpan.FromSeconds(10)) return cached;
+        bool v;
         try
         {
             using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced");
-            return k?.GetValue("TaskbarAl") is int v && v == 0;
+            v = k?.GetValue("TaskbarAl") is int a && a == 0;
         }
-        catch { return false; }
+        catch { v = false; }
+        _leftAlignedCache = v;
+        _leftAlignedAt = DateTime.UtcNow;
+        return v;
     }
 
     private void KeepOnTop()
@@ -479,6 +506,15 @@ public class TaskbarPanel : Window
         public RECT rc;
         public IntPtr lParam;
     }
+
+    private delegate void WinEventDelegate(IntPtr hook, uint evt, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+    private const uint EVENT_SYSTEM_FOREGROUND = 3, WINEVENT_OUTOFCONTEXT = 0;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmod, WinEventDelegate proc, uint pid, uint tid, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnhookWinEvent(IntPtr hook);
 
     [DllImport("shell32.dll")]
     private static extern IntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);

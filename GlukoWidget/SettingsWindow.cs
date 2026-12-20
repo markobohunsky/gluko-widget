@@ -24,6 +24,11 @@ public class SettingsWindow : Window
     private TextBlock _opacityLabel = null!;
     private CheckBox _pulse = null!, _graph = null!, _topmost = null!, _startup = null!;
     private CheckBox _showWidget = null!, _showPanel = null!, _showTray = null!;
+    private CheckBox _alUrgentLow = null!, _alLow = null!, _alUrgentHigh = null!, _alNoData = null!, _alSound = null!;
+    private ComboBox _alNoDataMin = null!, _alRepeat = null!;
+
+    /// <summary>Spustí zkušební upozornění s rozepsaným nastavením.</summary>
+    public Action<AppSettings>? TestAlert { get; set; }
     private string _password;
     private readonly string _originalLanguage;
 
@@ -85,6 +90,14 @@ public class SettingsWindow : Window
         _showWidget = new CheckBox { Content = L.T("MenuWidget") };
         _showPanel = new CheckBox { Content = L.T("SetShowPanel") };
         _showTray = new CheckBox { Content = L.T("SetShowTray") };
+
+        _alUrgentLow = new CheckBox { Content = L.T("SetAlertUrgentLow") };
+        _alLow = new CheckBox { Content = L.T("SetAlertLow") };
+        _alUrgentHigh = new CheckBox { Content = L.T("SetAlertUrgentHigh") };
+        _alNoData = new CheckBox { Content = L.T("SetAlertNoData"), VerticalAlignment = VerticalAlignment.Center };
+        _alSound = new CheckBox { Content = L.T("SetAlertSound") };
+        _alNoDataMin = new ComboBox { Margin = new Thickness(8, 0, 0, 0), MinWidth = 80 };
+        _alRepeat = new ComboBox { Margin = new Thickness(8, 0, 0, 0), MinWidth = 80 };
 
         var root = new StackPanel { Margin = new Thickness(20, 10, 20, 10) };
 
@@ -177,6 +190,33 @@ public class SettingsWindow : Window
         root.Children.Add(BuildThresholdTable(s));
         _pulse.Margin = new Thickness(0, 8, 0, 0);
         root.Children.Add(_pulse);
+
+        // ---------- upozornění
+        root.Children.Add(Header(L.T("SetAlerts")));
+        root.Children.Add(Hint(L.T("SetAlertsHint")));
+        _alUrgentLow.IsChecked = s.AlertUrgentLow;
+        _alLow.IsChecked = s.AlertLow;
+        _alUrgentHigh.IsChecked = s.AlertUrgentHigh;
+        _alNoData.IsChecked = s.AlertNoData;
+        _alSound.IsChecked = s.AlertSound;
+        foreach (var cb in new[] { _alUrgentLow, _alLow, _alUrgentHigh }) { cb.Margin = new Thickness(0, 6, 0, 0); root.Children.Add(cb); }
+        foreach (var m in new[] { 20, 30, 45, 60, 90 }) _alNoDataMin.Items.Add(new ComboBoxItem { Content = L.F("ShortMin", m), Tag = m });
+        SelectByTag(_alNoDataMin, s.AlertNoDataMinutes, 1);
+        var nd = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        nd.Children.Add(_alNoData);
+        nd.Children.Add(_alNoDataMin);
+        root.Children.Add(nd);
+        _alSound.Margin = new Thickness(0, 6, 0, 0);
+        root.Children.Add(_alSound);
+        foreach (var m in new[] { 5, 10, 15, 30, 60 }) _alRepeat.Items.Add(new ComboBoxItem { Content = L.F("ShortMin", m), Tag = m });
+        SelectByTag(_alRepeat, s.AlertRepeatMinutes, 2);
+        var rp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        rp.Children.Add(new TextBlock { Text = L.T("SetAlertRepeat"), VerticalAlignment = VerticalAlignment.Center });
+        rp.Children.Add(_alRepeat);
+        root.Children.Add(rp);
+        var testAlert = new Button { Content = L.T("SetAlertTest"), Padding = new Thickness(10, 4, 10, 4), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+        testAlert.Click += (_, _) => { Collect(validate: false); TestAlert?.Invoke(Result); };
+        root.Children.Add(testAlert);
 
         // ---------- tlačítka
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 10, 20, 14) };
@@ -509,6 +549,13 @@ public class SettingsWindow : Window
         s.Topmost = _topmost.IsChecked == true;
         s.StartWithWindows = _startup.IsChecked == true;
         s.PulseUrgent = _pulse.IsChecked == true;
+        s.AlertUrgentLow = _alUrgentLow.IsChecked == true;
+        s.AlertLow = _alLow.IsChecked == true;
+        s.AlertUrgentHigh = _alUrgentHigh.IsChecked == true;
+        s.AlertNoData = _alNoData.IsChecked == true;
+        s.AlertSound = _alSound.IsChecked == true;
+        s.AlertNoDataMinutes = (int)((_alNoDataMin.SelectedItem as ComboBoxItem)?.Tag ?? 30);
+        s.AlertRepeatMinutes = (int)((_alRepeat.SelectedItem as ComboBoxItem)?.Tag ?? 15);
         s.UrgentLow = mg["UrgentLow"];
         s.Low = mg["Low"];
         s.High = mg["High"];

@@ -22,8 +22,16 @@ public partial class MainWindow : Window
     private LibreLinkClient? _client;
     private string? _clientKey;
     private bool _busy;
+    private bool _pending, _pendingManual;          // obnovení vyžádané během běžícího obnovování
+    private int _generation;                         // zvyšuje se při změně nastavení – starší výsledky se zahodí
+    private CancellationTokenSource? _cts;
     private bool _authFailed;
     private string? _error;
+    private DateTime _holdUntilUtc;                  // zámek účtu: do té doby na server vůbec nesahat
+    private DateTime _autoNotBeforeUtc;              // přechodná chyba: automatické obnovení až po této době
+    private int _lockouts, _failures;
+    private SettingsWindow? _settingsDlg;
+    private readonly AlertManager _alerts = new();
 
     /// <summary>Jedna zobrazovaná osoba a její data.</summary>
     private sealed class Person
@@ -52,6 +60,9 @@ public partial class MainWindow : Window
     private int _lastCount = -1;
 
     private static readonly TimeSpan GraphRefresh = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan GraphGap = TimeSpan.FromMinutes(30);
+    /// <summary>Ukázkový režim s upozorněními a mezerou v grafu (pro vyzkoušení).</summary>
+    private static readonly bool DemoAlerts = Environment.GetCommandLineArgs().Contains("--demo-alerts");
 
     private readonly DispatcherTimer _refreshTimer = new();
     private readonly DispatcherTimer _tickTimer = new() { Interval = TimeSpan.FromSeconds(20) };
@@ -90,8 +101,12 @@ public partial class MainWindow : Window
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SavePlacement(); };
         _refreshTimer.Tick += async (_, _) => await RefreshAsync(manual: false);
         _tickTimer.Tick += (_, _) => UpdateView();
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         Closing += (_, _) =>
         {
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            _cts?.Cancel();
+            _alerts.Dispose();
             SavePlacement();
             foreach (var t in _trays.Values) t.Dispose();
             _trays.Clear();
@@ -129,9 +144,23 @@ public partial class MainWindow : Window
 
     private async Task RefreshAsync(bool manual)
     {
-        if (_demo || _busy) return;
+        if (_demo) return;
+        if (_busy)
+        {
+            // nezahazovat – po doběhnutí se obnoví znovu
+            _pending = true;
+            _pendingManual |= manual;
+            return;
+        }
         if (_authFailed && !manual) return; // po chybném hesle neopakovat automaticky (ochrana účtu před zablokováním)
+        if (DateTime.UtcNow < _holdUntilUtc) { UpdateView(); return; } // zamčený účet: nesahat na server ani ručně
+        if (!manual && DateTime.UtcNow < _autoNotBeforeUtc) return;
+
         _busy = true;
+        int gen = _generation;
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        var ct = cts.Token;
         try
         {
             string? pwd = CredentialStore.LoadPassword();
@@ -141,15 +170,19 @@ public partial class MainWindow : Window
                 return;
             }
 
-            string key = S.Email + "\n" + pwd + "\n" + S.ApiVersion;
-            if (_client == null || _clientKey != key)
+            // klíč jen jako otisk – heslo v textové podobě v poli nedržet
+            string key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(S.Email + "\n" + pwd + "\n" + S.ApiVersion)));
+            var client = _client;
+            if (client == null || _clientKey != key)
             {
-                _client = new LibreLinkClient(S.Email, pwd, S.ApiVersion);
+                client = _client = new LibreLinkClient(S.Email, pwd, S.ApiVersion);
                 _clientKey = key;
             }
 
             // jeden dotaz vrátí aktuální hodnoty všech sledovaných osob
-            var patients = await _client.GetPatientsAsync();
+            var patients = await client.GetPatientsAsync(ct);
+            if (gen != _generation) return;
             if (patients.Count == 0)
                 throw new LibreLinkException(L.T("ErrNobodyFollowed"));
             if (S.MergePeople(patients)) S.Save();
@@ -175,12 +208,13 @@ public partial class MainWindow : Window
                     if (!manual && DateTime.UtcNow - per.GraphFetchedUtc < GraphRefresh) continue;
                     try
                     {
-                        var (cur, hist, _) = await _client.GetGraphAsync(per.Id);
+                        var (cur, hist, _) = await client.GetGraphAsync(per.Id, ct);
+                        if (gen != _generation) return;
                         per.History = hist;
                         if (cur != null && (per.Current == null || cur.TimeUtc >= per.Current.TimeUtc)) per.Current = cur;
                         per.GraphFetchedUtc = DateTime.UtcNow;
                     }
-                    catch (LibreLinkException ex) when (!ex.IsAuth) { /* graf není kritický */ }
+                    catch (LibreLinkException ex) when (ex.Kind == LibreErrorKind.Transient) { /* graf není kritický */ }
                 }
             }
 
@@ -188,20 +222,79 @@ public partial class MainWindow : Window
                 ? L.T("ErrNoneSelected")
                 : list.All(p => p.Current == null) ? L.T("ErrNoReadings") : null;
             _authFailed = false;
+            _lockouts = _failures = 0;
+            _holdUntilUtc = _autoNotBeforeUtc = default;
         }
-        catch (LibreLinkException ex)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { /* zrušeno změnou nastavení */ }
+        catch (Exception ex) when (gen != _generation) { Log.Warn("Obnovení po změně nastavení: " + ex.GetType().Name); }
+        catch (LibreLinkException ex) when (ex.Kind == LibreErrorKind.Auth)
         {
+            Log.Warn("Přihlášení odmítnuto (trvalá chyba)");
             _error = ex.Message;
-            if (ex.IsAuth) { _authFailed = true; _client = null; }
+            _authFailed = true;
+            _client = null;
         }
-        catch (TaskCanceledException) { _error = L.T("ErrTimeout"); }
-        catch (HttpRequestException) { _error = L.T("ErrNoConnection"); }
-        catch (Exception ex) { _error = L.F("ErrGeneric", ex.Message); }
+        catch (LibreLinkException ex) when (ex.Kind == LibreErrorKind.Locked)
+        {
+            // server sdělil dobu zámku, jinak 5, 10, 20, 30 minut
+            _lockouts++;
+            var wait = ex.RetryAfter ?? TimeSpan.FromMinutes(new[] { 5, 10, 20, 30 }[Math.Min(_lockouts, 4) - 1]);
+            if (wait < TimeSpan.FromMinutes(1)) wait = TimeSpan.FromMinutes(1);
+            _holdUntilUtc = DateTime.UtcNow + wait;
+            Log.Warn($"Server omezil přístup, čekám {wait.TotalMinutes:0} min");
+            _error = ex.Message + " " + L.F("ErrRetryAt", _holdUntilUtc.ToLocalTime().ToString("HH:mm"));
+        }
+        catch (Exception ex)
+        {
+            _error = ex switch
+            {
+                LibreLinkException le => le.Message,
+                TaskCanceledException => L.T("ErrTimeout"),
+                HttpRequestException => L.T("ErrNoConnection"),
+                _ => L.F("ErrGeneric", ex.Message),
+            };
+            if (ex is not (LibreLinkException or TaskCanceledException or HttpRequestException)) Log.Error("Obnovení", ex);
+            else Log.Warn("Obnovení selhalo: " + ex.GetType().Name);
+            // přechodná chyba: opakovat automaticky, ale s rostoucím odstupem (nejvýš 15 min)
+            _failures++;
+            double minutes = Math.Min(15, Math.Max(1, S.RefreshMinutes) * Math.Pow(2, Math.Min(_failures - 1, 4)));
+            _autoNotBeforeUtc = DateTime.UtcNow.AddMinutes(minutes) - TimeSpan.FromSeconds(5);
+            if (_failures > 1) _error += " " + L.F("ErrRetryAt", DateTime.Now.AddMinutes(minutes).ToString("HH:mm"));
+        }
         finally
         {
             _busy = false;
+            if (_cts == cts) _cts = null;
+            cts.Dispose();
             UpdateView();
+            if (_pending)
+            {
+                bool m = _pendingManual;
+                _pending = _pendingManual = false;
+                _ = RefreshAsync(m);
+            }
         }
+    }
+
+    /// <summary>Po probuzení z režimu spánku obnovit hned (s malou rezervou na připojení k síti).</summary>
+    private void OnPowerModeChanged(object? sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != PowerModes.Resume || _demo) return;
+        Dispatcher.BeginInvoke(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10));
+            _autoNotBeforeUtc = default;
+            _failures = 0;
+            UpdateView();
+            await RefreshAsync(manual: false);
+        });
+    }
+
+    /// <summary>Druhé spuštění programu: ukázat, že už běží (otevřít Nastavení).</summary>
+    public void OnSecondInstance()
+    {
+        if (_settingsDlg != null) { _settingsDlg.Activate(); return; }
+        OpenSettings();
     }
 
     private void LoadDemoData()
@@ -220,7 +313,7 @@ public partial class MainWindow : Window
                 var t = now.AddMinutes(-15 * (48 - i));
                 double mg = 130 + 70 * Math.Sin(i / 6.0 + k * 1.7) + rnd.Next(-8, 8) - (i is > 18 and < 24 && k == 0 ? 75 : 0);
                 return new GlucosePoint(t, mg);
-            }).ToList();
+            }).Where((_, i) => !(DemoAlerts && i is > 30 and < 36)).ToList();
             string id = "demo" + k;
             S.People.Add(new PersonSetting { Id = id, FirstName = names[k], FullName = names[k], Show = true });
             _people.Add(new Person
@@ -287,6 +380,8 @@ public partial class MainWindow : Window
         ToolTip = _error;
         _panel?.Update(_states);
         SyncTrays();
+        if (!_demo || DemoAlerts)
+            _alerts.Evaluate(S, _people.Select(p => new AlertInput(p.Id, p.Name, p.Current)).ToList());
     }
 
     private void UpdateSingle(DisplayState st)
@@ -511,13 +606,18 @@ public partial class MainWindow : Window
             }
         }
 
-        var line = new Polyline
+        // čára se přeruší tam, kde chybí data (zahřívání senzoru, ztráta signálu)
+        var lineBrush = new SolidColorBrush(Color.FromArgb(80, 255, 255, 255));
+        Polyline? line = null;
+        for (int i = 0; i < pts.Count; i++)
         {
-            Stroke = new SolidColorBrush(Color.FromArgb(80, 255, 255, 255)),
-            StrokeThickness = 1,
-        };
-        foreach (var p in pts) line.Points.Add(new Point(X(p.TimeUtc), Y(p.MgDl)));
-        canvas.Children.Add(line);
+            if (line == null || (pts[i].TimeUtc - pts[i - 1].TimeUtc) > GraphGap)
+            {
+                line = new Polyline { Stroke = lineBrush, StrokeThickness = 1 };
+                canvas.Children.Add(line);
+            }
+            line.Points.Add(new Point(X(pts[i].TimeUtc), Y(pts[i].MgDl)));
+        }
 
         double r = compact ? Math.Clamp(h / 12, 1.2, 2.6) : Math.Clamp(h / 18, 1.6, 4);
         for (int i = 0; i < pts.Count; i++)
@@ -741,8 +841,18 @@ public partial class MainWindow : Window
 
     private void OpenSettings()
     {
-        var dlg = new SettingsWindow(S.Clone(), CredentialStore.LoadPassword() ?? "") { Owner = this };
-        if (dlg.ShowDialog() != true) return;
+        if (_settingsDlg != null) { _settingsDlg.Activate(); return; }
+        var dlg = new SettingsWindow(S.Clone(), CredentialStore.LoadPassword() ?? "") { Owner = IsVisible ? this : null };
+        dlg.TestAlert = s => _alerts.Test(s);
+        _settingsDlg = dlg;
+        bool? ok;
+        try { ok = dlg.ShowDialog(); }
+        finally { _settingsDlg = null; }
+        if (ok != true) return;
+
+        // rozběhnuté obnovení se starým nastavením zrušit a jeho výsledek zahodit
+        _generation++;
+        _cts?.Cancel();
 
         var keepPlacement = (Left, Top, Width, Height);
         S = dlg.Result;
@@ -754,6 +864,8 @@ public partial class MainWindow : Window
         }
         _client = null;
         _authFailed = false;
+        _autoNotBeforeUtc = default; // případný zámek účtu (_holdUntilUtc) platí dál – je na straně serveru
+        _failures = 0;
         _error = null;
         _cache.Clear();
         _people = new List<Person>();

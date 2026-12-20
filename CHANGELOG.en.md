@@ -5,6 +5,33 @@
 All notable changes to Gluko Widget.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] – 2026-12-20
+
+Fixes and alerts based on the audit in [issue #1](https://github.com/markobohunsky/gluko-widget/issues/1). Thank you!
+
+### Added
+- **Very low glucose alert** that stays visible even over full-screen apps: a prominent window at the top centre of the screen, a Windows notification and a sound. On by default.
+- Optional alerts for low and very high values and for missing sensor data (after 30 minutes by default).
+- An alert repeats while the condition lasts (every 15 minutes by default) and ends only once the value is a little past the threshold, so it doesn't flicker around the limit. Settings are in the new **Alerts** section, with a button to test them.
+- Diagnostic log in `%LOCALAPPDATA%\GlukoWidget\log.txt` (only the kind of operation and errors, never the e-mail, password, token or glucose values).
+- Starting the program a second time opens the running widget's Settings instead of quietly exiting.
+- Values load right away after waking from sleep.
+
+### Fixed
+- Refreshing no longer stops after a short server outage or an expired session. It stops for good only on a wrong password or unaccepted terms. Other errors are retried with a growing delay (at most 15 minutes).
+- Account lock: the widget respects the lock time sent by the server (otherwise it waits 5, 10, 20 and 30 minutes) and does not contact the server at all in the meantime, not even on double-click.
+- The account region is checked against a list of allowed servers. The Russian region (`api.libreview.ru`) now works too.
+- An incomplete or unexpected server response no longer crashes; you get a clear message instead.
+- LibreLinkUp requests are told apart: new terms, new privacy policy and e-mail verification.
+- Saving Settings while data is loading can no longer fail, and the new refresh is not dropped.
+- The API version now comes from the program, so every update refreshes it.
+- Settings are saved safely (to a temporary file first, with a backup), so a crash while writing can't corrupt them. Nonsensical values in `settings.json` are corrected.
+- The graph breaks its line where data is missing (sensor warm-up, signal loss).
+- A recurring unexpected error shows its dialog only once and is written to the log.
+- Sharp rendering with different scaling on multiple monitors (PerMonitorV2 manifest).
+- The taskbar panel is lighter on the computer: it reacts to window switches and polls less often.
+- Small fixes: network connections are recycled (DNS changes apply without a restart), the password is not kept in memory as part of a key, tray icons release their fonts.
+
 ## [1.3.1] – 2026-12-19
 
 ### Fixed
@@ -66,6 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 ### Fixed
 - Crash when opening Settings on first start (window position not yet saved).
 
+[1.4.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.4.0
 [1.3.1]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.1
 [1.3.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.0
 [1.2.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.2.0

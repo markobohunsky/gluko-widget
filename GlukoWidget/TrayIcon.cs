@@ -66,35 +66,44 @@ public sealed class TrayIcon : IDisposable
 
         var fmt = SD.StringFormat.GenericTypographic;
         SD.Font? best = null;
-        foreach (var name in Fonts)
+        var families = new List<SD.FontFamily>();
+        try
         {
-            SD.FontFamily fam;
-            try { fam = new SD.FontFamily(name); } catch { continue; }
-            for (float fs = size * 1.15f; fs >= 5; fs -= 0.5f)
+            foreach (var name in Fonts)
             {
-                var f = new SD.Font(fam, fs, SD.FontStyle.Regular, SD.GraphicsUnit.Pixel);
-                var sz = g.MeasureString(text, f, SD.PointF.Empty, fmt);
-                if (sz.Width <= size + 0.5f)
+                SD.FontFamily fam;
+                try { fam = new SD.FontFamily(name); } catch { continue; }
+                families.Add(fam);
+                for (float fs = size * 1.15f; fs >= 5; fs -= 0.5f)
                 {
-                    if (best == null || f.Size > best.Size * 1.12f) { best?.Dispose(); best = f; }
-                    else f.Dispose();
-                    break;
+                    var f = new SD.Font(fam, fs, SD.FontStyle.Regular, SD.GraphicsUnit.Pixel);
+                    var sz = g.MeasureString(text, f, SD.PointF.Empty, fmt);
+                    if (sz.Width <= size + 0.5f)
+                    {
+                        if (best == null || f.Size > best.Size * 1.12f) { best?.Dispose(); best = f; }
+                        else f.Dispose();
+                        break;
+                    }
+                    f.Dispose();
                 }
-                f.Dispose();
             }
-        }
-        best ??= new SD.Font("Segoe UI", size * 0.5f, SD.GraphicsUnit.Pixel);
+            best ??= new SD.Font("Segoe UI", size * 0.5f, SD.GraphicsUnit.Pixel);
 
-        var size2 = g.MeasureString(text, best, SD.PointF.Empty, fmt);
-        // svislé vycentrování podle výšky číslic (ne celého řádku)
-        float ascentPx = best.Size * best.FontFamily.GetCellAscent(best.Style) / best.FontFamily.GetEmHeight(best.Style);
-        float digitH = best.Size * 0.72f;
-        float y = (size - digitH) / 2f - (ascentPx - digitH);
-        float x = (size - size2.Width) / 2f;
-        using var brush = new SD.SolidBrush(color);
-        g.DrawString(text, best, brush, x, y, fmt);
-        best.Dispose();
-        return bmp;
+            var size2 = g.MeasureString(text, best, SD.PointF.Empty, fmt);
+            // svislé vycentrování podle výšky číslic (ne celého řádku)
+            float ascentPx = best.Size * best.FontFamily.GetCellAscent(best.Style) / best.FontFamily.GetEmHeight(best.Style);
+            float digitH = best.Size * 0.72f;
+            float y = (size - digitH) / 2f - (ascentPx - digitH);
+            float x = (size - size2.Width) / 2f;
+            using var brush = new SD.SolidBrush(color);
+            g.DrawString(text, best, brush, x, y, fmt);
+            best.Dispose();
+            return bmp;
+        }
+        finally
+        {
+            foreach (var f in families) f.Dispose();
+        }
     }
 
     private void Render(string text, SD.Color color)

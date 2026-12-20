@@ -45,6 +45,11 @@
 - **Blinking** on very low or very high values (can be turned off).
 - **Stale data warning:** a reading older than 15 minutes turns grey and is struck through, so it can't be mistaken for a current one.
 
+### Alerts
+- **Very low value** (on by default): a prominent window at the top centre of the screen, a Windows notification and a sound. The window appears even over a full-screen video or windowed full-screen game. It cannot cover a game in exclusive full-screen mode, but the sound still plays.
+- Optionally also **low** and **very high** values and **missing sensor data** (after 30 minutes by default).
+- An alert repeats while the condition lasts and ends only once the value is a little past the threshold. Everything is set in the **Alerts** section of Settings, which also has a button to test it.
+
 ### Where you see glucose
 - **Floating desktop widget.** Move it with the mouse and resize it by dragging the corner; the text adapts. It can stay on top and be locked. Opacity and background colour are adjustable.
 - **Right on the Windows taskbar**, where Windows 11 shows the weather. The panel follows the taskbar alignment (centred: on the left; left-aligned: on the right next to the clock), can be dragged with the mouse and hides during full-screen games or videos. Open program buttons never cover it: on the classic taskbar it reserves its own space, and on a full Windows 11 taskbar the value moves to the icon by the clock.
@@ -59,7 +64,8 @@
 
 ### Other
 - **The password is stored encrypted** in Windows Credential Manager, never in a file.
-- **Account protection:** after a wrong password the widget does not keep retrying, so LibreLinkUp won't lock your account.
+- **Account protection:** after a wrong password the widget does not keep retrying. If LibreLinkUp temporarily locks the account, the widget waits until the lock expires. During a server outage it keeps trying with a growing delay.
+- **Diagnostic log** in `%LOCALAPPDATA%\GlukoWidget\log.txt` helps find the cause of a problem. It contains no e-mail, password or glucose values.
 - **Start with Windows** with a single tick.
 - **Single-file installer** including the full .NET 10. It installs for the current user only, without administrator rights, and uninstalls the usual way through Windows Settings.
 - **10 languages:** Czech, Slovak, English, Polish, German, Hungarian, Spanish, French, Italian and Ukrainian. You choose the language in the installer and can change it later in Settings or in the 🌐 menu.
@@ -112,6 +118,7 @@ dotnet run --project GlukoWidget -- --demo --demo-people 3 --lang en
 | `--demo-people N` | number of made-up children in demo mode |
 | `--lang code` | demo mode language (`cs`, `sk`, `en`, `pl`, `de`, `hu`, `es`, `fr`, `it`, `uk`) |
 | `--demo-mg N` | value of the first child in mg/dL (to test colours) |
+| `--demo-alerts` | in demo mode, turns on alerts and adds a gap to the graph |
 | `--snapshot file.png` | in demo mode, saves images of the widget, panel and icons, then exits |
 | `--uninstall` | uninstalls (used by Windows) |
 
@@ -124,6 +131,8 @@ Project structure:
 | `MainWindow.xaml(.cs)` | floating widget, data refresh, menu |
 | `TaskbarPanel.cs` | values on the taskbar |
 | `TrayIcon.cs` | number icons by the clock |
+| `Alerts.cs` | low/high value and missing data alerts |
+| `Log.cs` | diagnostic log |
 | `SettingsWindow.cs` | settings window |
 | `AppSettings.cs` | settings (`%APPDATA%\GlukoWidget\settings.json`) |
 | `CredentialStore.cs` | storing the password in Windows Credential Manager |
@@ -133,7 +142,7 @@ Code comments are in Czech.
 
 ## How it works
 
-The widget signs in the same way as the LibreLinkUp mobile app, through its **unofficial** API (`api.libreview.io`). The account is redirected to the right region automatically. Current values for everyone you follow arrive in a single request at the chosen interval (1 minute by default). Graph history is loaded once every 5 minutes.
+The widget signs in the same way as the LibreLinkUp mobile app, through its **unofficial** API (`api.libreview.io`). The account is redirected to the right region automatically (only to servers on an allow-list). Current values for everyone you follow arrive in a single request at the chosen interval (1 minute by default). Graph history is loaded once every 5 minutes.
 
 ## Disclaimer
 

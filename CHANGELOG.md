@@ -5,6 +5,33 @@
 Všechny podstatné změny v projektu Gluko Widget.
 Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), verze se číslují podle [Semantic Versioning](https://semver.org/lang/cs/).
 
+## [1.4.0] – 2026-12-20
+
+Opravy a upozornění podle auditu v [issue #1](https://github.com/markobohunsky/gluko-widget/issues/1). Díky!
+
+### Přidáno
+- **Upozornění na velmi nízkou hodnotu**, které se neschová ani v celoobrazovkové aplikaci: výrazné okno nahoře uprostřed obrazovky, oznámení Windows a zvuk. Ve výchozím stavu zapnuté.
+- Volitelná upozornění na nízkou a velmi vysokou hodnotu a na výpadek dat ze senzoru (výchozí po 30 minutách).
+- Upozornění se opakuje, dokud stav trvá (výchozí každých 15 minut), a končí až při návratu kousek za hranici, aby neblikalo kolem prahu. Nastavení je v nové sekci **Upozornění** včetně tlačítka pro vyzkoušení.
+- Diagnostický log v `%LOCALAPPDATA%\GlukoWidget\log.txt` (jen druh operace a chyby, nikdy e-mail, heslo, token ani hodnoty glukózy).
+- Druhé spuštění programu otevře Nastavení běžícího widgetu, místo aby potichu skončilo.
+- Po probuzení z režimu spánku se hodnoty načtou hned.
+
+### Opraveno
+- Po krátkém výpadku serveru nebo vypršení přihlášení se obnovování už nezastaví. Trvale se zastaví jen při špatném hesle nebo nepotvrzených podmínkách. Ostatní chyby se opakují s rostoucím odstupem (nejvýš 15 minut).
+- Zámek účtu: widget respektuje dobu zámku od serveru (jinak čeká 5, 10, 20 a 30 minut) a během ní na server vůbec nesahá, ani po dvojkliku.
+- Region účtu se ověřuje podle seznamu povolených serverů. Funguje i ruský region (`api.libreview.ru`).
+- Neúplná nebo nečekaná odpověď serveru už nevede k pádu, ale ke srozumitelné hlášce.
+- Rozlišují se požadavky LibreLinkUp: nové podmínky, nové zásady ochrany soukromí a potvrzení e-mailu.
+- Uložení Nastavení během načítání dat už nemůže skončit chybou a nové načtení se nezahodí.
+- Verze API se bere z programu, takže ji aktualizace programu vždy obnoví.
+- Nastavení se ukládá bezpečně (nejdřív do dočasného souboru, se zálohou), takže ho pád při zápisu nepoškodí. Nesmyslné hodnoty v `settings.json` se opraví.
+- Graf přeruší čáru tam, kde chybí data (zahřívání senzoru, ztráta signálu).
+- Opakující se neočekávaná chyba ukáže okno jen jednou a zapíše se do logu.
+- Ostré vykreslení při různém měřítku na více monitorech (manifest s PerMonitorV2).
+- Panel na liště méně zatěžuje počítač: reaguje na přepnutí okna a dotazuje se řidčeji.
+- Drobnosti: síťová spojení se obnovují (změna DNS se projeví bez restartu), heslo se v paměti nedrží jako součást klíče, ikony u hodin uvolňují písma.
+
 ## [1.3.1] – 2026-12-19
 
 ### Opraveno
@@ -66,6 +93,7 @@ Formát vychází z [Keep a Changelog](https://keepachangelog.com/cs/1.1.0/), ve
 ### Opraveno
 - Pád při otevření Nastavení při prvním spuštění (neuložená poloha okna).
 
+[1.4.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.4.0
 [1.3.1]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.1
 [1.3.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.3.0
 [1.2.0]: https://github.com/markobohunsky/gluko-widget/releases/tag/v1.2.0
